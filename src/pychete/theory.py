@@ -842,8 +842,10 @@ class Theory:
 
         The result is a matched light-field Lagrangian truncated through
         ``eft_order``. ``loop_order=0`` returns the tree-level result,
-        ``loop_order=1`` returns tree plus one-loop terms, and
-        ``loop_order=(1,)`` returns the one-loop contribution alone.
+        ``loop_order=1`` requests tree plus one-loop terms, and
+        ``loop_order=(1,)`` requests the one-loop contribution alone. Generic
+        one-loop trace evaluation is still under construction and currently
+        raises ``NotImplementedError``.
         """
 
         if loop_order == 0:

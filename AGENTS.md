@@ -1,5 +1,16 @@
 # pychete Agent Notes
 
+## General Tooling Only
+
+`src/pychete` must never contain model-specific physics implementations,
+special cases, pattern recognizers, hard-coded field/coupling names, or
+hand-entered matching coefficients for benchmark models such as the VLF toy
+model. Benchmark models belong in `assets/`, examples, fixtures, and tests; the
+package implementation must stay general and model-agnostic, even when a
+specific benchmark is the near-term validation target. If a feature is needed
+to match a benchmark, implement the corresponding general machinery or leave an
+explicit `NotImplementedError` with tests documenting the missing generic step.
+
 ## Running Tests
 
 Install the managed dependencies first:

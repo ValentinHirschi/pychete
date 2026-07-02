@@ -302,7 +302,12 @@ def match_tree(theory: Theory, lagrangian: Expression, *, eft_order: int = 6) ->
 
 
 def match_one_loop(theory: Theory, lagrangian: Expression, *, eft_order: int = 6) -> Expression:
-    """Return tree plus one-loop off-shell matching through ``eft_order``."""
+    """Return tree plus one-loop off-shell matching through ``eft_order``.
+
+    Generic one-loop trace evaluation is still under construction, so this
+    currently raises ``NotImplementedError`` after building the one-loop
+    matching context.
+    """
 
     from .one_loop import covariant_loop
 
@@ -310,7 +315,12 @@ def match_one_loop(theory: Theory, lagrangian: Expression, *, eft_order: int = 6
 
 
 def match_loop_contribution(theory: Theory, lagrangian: Expression, *, eft_order: int = 6) -> Expression:
-    """Return the one-loop-only off-shell matching contribution."""
+    """Return the one-loop-only off-shell matching contribution.
+
+    Generic one-loop trace evaluation is still under construction, so this
+    currently raises ``NotImplementedError`` after building the one-loop
+    matching context.
+    """
 
     from .one_loop import covariant_loop
 

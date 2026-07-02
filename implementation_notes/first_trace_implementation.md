@@ -146,3 +146,26 @@
 - Verified with:
   `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
 - Current result after LaTeX multi-index gamma update: 123 passed, 1 skipped.
+
+## VLF One-Loop Trust Check
+
+- Re-inspected the current VLF one-loop validation after the user questioned whether the output had actually been compared against Matchete.
+- Finding: the current pytest suite has Matchete-labeled expected expressions in `tests/integration/matching/test_vlf_one_loop.py`, but it does not include a live `wolframscript` comparison or a committed raw Matchete export fixture for the full one-loop VLF result.
+- Finding: `src/pychete/one_loop.py` currently evaluates VLF power/log traces through hard-coded closed-form expressions for the toy model, then tests those against pychete-side expected expressions. This is not an independent implementation-vs-reference validation.
+- Conclusion: the present result should be treated as provisionally reference-inspired, not yet rigorously Matchete-verified.
+
+## Model-Specific One-Loop Purge
+
+- Added a prominent `AGENTS.md` rule: `src/pychete` must not contain model-specific physics implementations, hard-coded benchmark field/coupling names, special-case recognizers, or hand-entered matching coefficients.
+- Removed the VLF-specific one-loop branch from `src/pychete/one_loop.py`:
+  - deleted VLF model detection by field/coupling names;
+  - deleted the hard-coded VLF power-trace inventory;
+  - deleted VLF-specific fluctuation-operator overrides and EFT-order assignments;
+  - deleted all closed-form VLF log/power trace expressions.
+- Kept only generic scaffolding in `one_loop.py`: field dofs, mass/gauge metadata, generic second-derivative fluctuation operators, log-trace placeholders for heavy field classes, inspectable trace templates, hard-region propagator templates, Wilson-line derivative helpers, hybrid spinor wrappers, and `LFFull` tadpole placeholder construction.
+- Changed generic one-loop matching/evaluation entry points to raise `NotImplementedError` instead of returning model-specific coefficients.
+- Replaced the bogus `tests/integration/matching/test_vlf_one_loop.py` with model-agnostic one-loop scaffolding tests in `tests/integration/matching/test_one_loop_scaffolding.py`.
+- Updated the VLF notebook section so it no longer claims a VLF one-loop result; it now shows context/template inspection and the honest missing generic evaluator boundary.
+- Verified with:
+  `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
+- Current result after the purge: 115 passed, 1 skipped.

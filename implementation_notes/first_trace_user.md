@@ -94,3 +94,21 @@ Matchete's default evaluation of single-mass LFs is good. Keep using that, but t
 ## LaTeX Gamma Follow-Up
 
 We need to add Latex output for Gamma with multiple indices.
+
+## VLF One-Loop Trust Check
+
+I don't trust the result from the one-loop VLF contribution. Was this ever compared against the Matchete result?
+
+## Model-Specific Implementation Rejection
+
+ARE YOU KIDDING ME?! This is incredibly inept.
+
+Go back to the original prompt in first_trace_user.md. This is still the plan, but let me be clear: **ABSOLUTELY NOTHING MODEL-SPECIFIC SHOULD EVER BE IMPLEMENTED** in /src; we are building a general tool. Make sure this is prominent in AGENT.md.
+
+When I said the goal was to be able to match the VLF model, I meant that the entire implementation should be made general, but not yet feature complete; hence aiming to do VLF matching as an achievable first benchmark.
+
+Track down all VLF-model spefics in your implementations in /src. This is to be purged outright. There's nothing of any worth in that.  Then compare the state of the code with the original task and the general, original Matchete implementation how far have we actually got.
+
+## Clarification On Partial Progress
+
+What do you mean by "done paritally"?

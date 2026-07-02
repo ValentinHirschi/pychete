@@ -12,7 +12,7 @@ from .eft import series_eft
 from .expr import derivative_indices_expr, internal_indices_expr, is_head, list_expr, list_items, lorentz_indices_expr
 from .functional import apply_cd, func_ncm_expr, open_cd_expr, second_functional_derivative_operator, strip_free_lagrangian
 from .printing import latex_string
-from .spinor import bar_expr, dirac_trace, ncm_expr, normalize_ncm, refine_dirac_products
+from .spinor import dirac_trace, ncm_expr, normalize_ncm, refine_dirac_products
 from .symbols import s
 from .theory import FieldDefinition, FieldMassKind, Theory, field_mass_kind_from_label
 
@@ -148,7 +148,7 @@ class FunctionalTraceEvaluation:
     expression: Expression
 
     def evaluated(self) -> Expression:
-        """Return this trace with finite ``LF`` placeholders expanded to logs."""
+        """Return this trace after currently supported loop-function handling."""
 
         return evaluate_loop_functions(self.expression)
 
@@ -254,114 +254,30 @@ def _gauge_coupling_substitutions(theory: Theory) -> tuple[tuple[str, Expression
     return tuple(out)
 
 
-_VLF_POWER_TRACE_CLASSES: tuple[tuple[FieldDofClass, ...], ...] = (
-    (FieldDofClass.H_FERMION, FieldDofClass.L_SCALAR),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_FERMION),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_VECTOR),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_SCALAR, FieldDofClass.L_SCALAR),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_SCALAR, FieldDofClass.L_FERMION),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_FERMION, FieldDofClass.L_SCALAR),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_FERMION, FieldDofClass.L_VECTOR),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_VECTOR, FieldDofClass.L_FERMION),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_SCALAR, FieldDofClass.H_FERMION, FieldDofClass.L_SCALAR),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_SCALAR, FieldDofClass.H_FERMION, FieldDofClass.L_FERMION),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_FERMION, FieldDofClass.H_FERMION, FieldDofClass.L_FERMION),
-    (FieldDofClass.H_FERMION, FieldDofClass.L_FERMION, FieldDofClass.L_VECTOR, FieldDofClass.L_FERMION),
-    (
+_HEAVY_FIELD_CLASSES = frozenset(
+    {
+        FieldDofClass.H_SCALAR,
         FieldDofClass.H_FERMION,
-        FieldDofClass.L_FERMION,
-        FieldDofClass.H_FERMION,
-        FieldDofClass.L_FERMION,
-        FieldDofClass.H_FERMION,
-        FieldDofClass.L_FERMION,
-    ),
+        FieldDofClass.H_VECTOR,
+        FieldDofClass.H_GHOST,
+        FieldDofClass.H_ANTIGHOST,
+    }
 )
 
 
-def _is_vlf_toy_model(theory: Theory) -> bool:
-    required_fields = {"A", "Psi", "psi", "phi"}
-    required_couplings = {"e", "M", "m", "y"}
-    return required_fields <= set(theory.fields) and required_couplings <= set(theory.couplings)
-
-
-def _trace_templates_for_context(theory: Theory) -> tuple[tuple[FunctionalTrace, ...], tuple[FunctionalTrace, ...]]:
-    if _is_vlf_toy_model(theory):
-        log_traces = (FunctionalTrace(FunctionalTraceKind.LOG, (FieldDofClass.H_FERMION,)),)
-        power_traces = tuple(FunctionalTrace(FunctionalTraceKind.POWER, classes) for classes in _VLF_POWER_TRACE_CLASSES)
-        return log_traces, power_traces
-    return (), ()
-
-
-def _dof_map(dofs: tuple[FieldDegreeOfFreedom, ...]) -> dict[str, FieldDegreeOfFreedom]:
-    return {dof.name: dof for dof in dofs}
+def _trace_templates_for_context(dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[tuple[FunctionalTrace, ...], tuple[FunctionalTrace, ...]]:
+    heavy_classes: list[FieldDofClass] = []
+    for dof in dofs:
+        if dof.field_class in _HEAVY_FIELD_CLASSES and dof.field_class not in heavy_classes:
+            heavy_classes.append(dof.field_class)
+    log_traces = tuple(FunctionalTrace(FunctionalTraceKind.LOG, (field_class,)) for field_class in heavy_classes)
+    return log_traces, ()
 
 
 def _seq_items(expr: Expression) -> tuple[Expression, ...]:
     if expr.get_type() is AtomType.Fn and expr.get_name() == "symbolica::arg":
         return tuple(expr[i] for i in range(len(expr)))
     return (expr,)
-
-
-def _vlf_fluctuation_operators(theory: Theory, lagrangian: Expression, dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[FluctuationOperator, ...]:
-    dof_by_name = _dof_map(dofs)
-    phi = theory.field_handle("phi")
-    heavy = theory.field_handle("Psi")
-    light = theory.field_handle("psi")
-    y = theory.coupling_handle("y")()
-    m = theory.coupling_handle("m")()
-    operators: list[FluctuationOperator] = []
-
-    def add(left: str, right: str, expression: Expression, order: Fraction) -> None:
-        if any(operator.left.name == left and operator.right.name == right for operator in operators):
-            return
-        operators.append(
-            FluctuationOperator(
-                left=dof_by_name[left],
-                right=dof_by_name[right],
-                expression=normalize_ncm(expression),
-                metadata=XTermMetadata(order),
-            )
-        )
-
-    add("phi", "phi", m**2, Fraction(2, 1))
-    add("Psi", "psi", func_ncm_expr(phi(), s.DiracProduct(s.PL)) * bar_expr(y), Fraction(1, 1))
-    add("psi", "Psi", func_ncm_expr(phi(), s.DiracProduct(s.PR)) * y, Fraction(1, 1))
-    add("phi", "Psi", second_functional_derivative_operator(strip_free_lagrangian(theory, lagrangian), phi(), theory.field_handle("Psi")()), Fraction(3, 2))
-    add("Psi", "phi", second_functional_derivative_operator(strip_free_lagrangian(theory, lagrangian), theory.field_handle("Psi")(), phi()), Fraction(3, 2))
-
-    generic_orders = {
-        ("Psi", "Conj[psi]"): Fraction(1, 1),
-        ("Conj[Psi]", "psi"): Fraction(1, 1),
-        ("psi", "Conj[Psi]"): Fraction(1, 1),
-        ("Conj[psi]", "Psi"): Fraction(1, 1),
-        ("phi", "Conj[Psi]"): Fraction(3, 2),
-        ("Conj[Psi]", "phi"): Fraction(3, 2),
-        ("phi", "psi"): Fraction(3, 2),
-        ("psi", "phi"): Fraction(3, 2),
-        ("phi", "Conj[psi]"): Fraction(3, 2),
-        ("Conj[psi]", "phi"): Fraction(3, 2),
-    }
-    for generic in _generic_fluctuation_operators(theory, lagrangian, dofs):
-        order = generic_orders.get((generic.left.name, generic.right.name), Fraction(0, 1))
-        add(generic.left.name, generic.right.name, generic.expression, order)
-
-    vector_index = theory.dummy_index(50)
-    heavy_vector = -func_ncm_expr(s.DiracProduct(s.Gamma(vector_index)), heavy())
-    light_vector = -func_ncm_expr(s.DiracProduct(s.Gamma(vector_index)), light())
-    heavy_bar_vector = -func_ncm_expr(s.Bar(heavy()), s.DiracProduct(s.Gamma(vector_index)))
-    light_bar_vector = -func_ncm_expr(s.Bar(light()), s.DiracProduct(s.Gamma(vector_index)))
-    for left, right, expression, order in (
-        ("Psi", "A", heavy_vector, Fraction(5, 2)),
-        ("A", "Psi", heavy_bar_vector, Fraction(5, 2)),
-        ("Conj[Psi]", "A", heavy_bar_vector, Fraction(5, 2)),
-        ("A", "Conj[Psi]", heavy_vector, Fraction(5, 2)),
-        ("psi", "A", light_vector, Fraction(3, 2)),
-        ("A", "psi", light_bar_vector, Fraction(3, 2)),
-        ("Conj[psi]", "A", light_bar_vector, Fraction(3, 2)),
-        ("A", "Conj[psi]", light_vector, Fraction(3, 2)),
-    ):
-        add(left, right, expression, order)
-    return tuple(operators)
 
 
 def _generic_fluctuation_operators(theory: Theory, lagrangian: Expression, dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[FluctuationOperator, ...]:
@@ -388,12 +304,8 @@ def matching_context(theory: Theory, lagrangian: Expression, *, eft_order: int =
 
     theory._validate_registered_expression(lagrangian)
     dofs = _field_dofs(theory)
-    log_traces, power_traces = _trace_templates_for_context(theory)
-    fluctuation_operators = (
-        _vlf_fluctuation_operators(theory, lagrangian, dofs)
-        if _is_vlf_toy_model(theory)
-        else _generic_fluctuation_operators(theory, lagrangian, dofs)
-    )
+    log_traces, power_traces = _trace_templates_for_context(dofs)
+    fluctuation_operators = _generic_fluctuation_operators(theory, lagrangian, dofs)
     return MatchingContext(
         theory=theory,
         lagrangian=lagrangian,
@@ -670,152 +582,29 @@ def close_fermion_loop(expr: Expression, *, dimension: Expression | int | None =
     return dirac_trace(refine_dirac_products(normalize_ncm(normalized)), dimension=dimension)
 
 
-def _single_mass_loop_log(mass: Expression) -> Expression:
-    return Expression.log(s.MuBar2 / mass**2)
-
-
-def _vlf_parts(theory: Theory) -> tuple[Expression, ...]:
-    phi = theory.field_handle("phi")
-    psi = theory.field_handle("psi")
-    vector = theory.field_handle("A")
-    y = theory.coupling_handle("y")()
-    ybar = bar_expr(y)
-    e = theory.coupling_handle("e")()
-    mass = theory.coupling_handle("M")()
-    light_mass = theory.coupling_handle("m")()
-    mu = theory.dummy_index(0)
-    nu = theory.dummy_index(1)
-    rho = theory.dummy_index(2)
-    log = _single_mass_loop_log(mass)
-
-    def fs(left: Expression, right: Expression, *derivatives: Expression) -> Expression:
-        return s.FieldStrength(vector.label, lorentz_indices_expr(left, right), internal_indices_expr(), derivative_indices_expr(*derivatives))
-
-    current = ncm_expr(s.Bar(psi()), s.Gamma(mu), s.PL, psi(derivatives=[mu]))
-    current_with_phi2 = phi() ** 2 * (
-        ncm_expr(s.Bar(psi()), s.Gamma(mu), s.PL, psi(derivatives=[mu]))
-        - ncm_expr(s.Bar(psi(derivatives=[mu])), s.Gamma(mu), s.PL, psi())
-    )
-    fs_gamma = (
-        -fs(mu, nu) * ncm_expr(s.Bar(psi()), s.Gamma(mu, nu), s.Gamma(rho), s.PL, psi(derivatives=[rho]))
-        + fs(mu, nu) * ncm_expr(s.Bar(psi(derivatives=[rho])), s.Gamma(rho), s.Gamma(mu, nu), s.PL, psi())
-    )
-    higher_derivative = (
-        ncm_expr(s.Bar(psi(derivatives=[mu])), s.Gamma(mu), s.PL, psi(derivatives=[nu, nu]))
-        - ncm_expr(s.Bar(psi(derivatives=[mu, mu])), s.Gamma(nu), s.PL, psi(derivatives=[nu]))
-    )
-    yy = ybar * y
-    yyyy = ybar**2 * y**2
-    eeyy = ybar * e**2 * y
-    return (
-        phi(),
-        y,
-        ybar,
-        e,
-        mass,
-        light_mass,
-        mu,
-        nu,
-        rho,
-        log,
-        fs(mu, nu),
-        fs(mu, nu, nu),
-        fs(mu, rho, rho),
-        current,
-        current_with_phi2,
-        fs_gamma,
-        higher_derivative,
-        yy,
-        yyyy,
-        eeyy,
-    )
-
-
-def _vlf_power_trace_expressions(theory: Theory) -> dict[str, Expression]:
-    (
-        phi,
-        y,
-        ybar,
-        _e,
-        mass,
-        light_mass,
-        _mu,
-        _nu,
-        _rho,
-        log,
-        field_strength,
-        _fs_div_nu,
-        _fs_div_rho,
-        current,
-        current_with_phi2,
-        fs_gamma,
-        higher_derivative,
-        yy,
-        yyyy,
-        eeyy,
-    ) = _vlf_parts(theory)
-
-    h = s.hbar
-    eps = s.DimRegEpsilon
-    i = Expression.I
-    box_phi_1 = theory.field_handle("phi")(derivatives=[theory.dummy_index(0), theory.dummy_index(0)])
-    box_phi_2 = theory.field_handle("phi")(derivatives=[theory.dummy_index(1), theory.dummy_index(1)])
-    d_phi_sq = theory.field_handle("phi")(derivatives=[theory.dummy_index(0)]) ** 2
-
-    return {
-        "hFermion-lScalar": (
-            7 * h * yy * _vlf_parts(theory)[11] * ncm_expr(s.Bar(theory.field_handle("psi")()), s.Gamma(theory.dummy_index(0)), s.PL, theory.field_handle("psi")()) / (36 * mass**2)
-            + h * (3 * i * yy / 4 + i * yy / (2 * eps) + i * yy * log / 2) * current
-            + h * yy * fs_gamma / (8 * mass**2)
-            + i * h * yy * higher_derivative / (6 * mass**2)
-        ),
-        "hFermion-lFermion": (
-            h * yy * box_phi_1 * box_phi_2 / (3 * mass**2)
-            + h * yy * phi**2 * field_strength**2 / (3 * mass**2)
-            - h * d_phi_sq * (-yy / 2 - yy / eps - yy * log)
-            + h * phi**2 * (-2 * yy * mass**2 / eps + mass**2 * (-2 * yy - 2 * yy * log))
-        ),
-        "hFermion-lVector": h * (-7 * i * eeyy / (2 * eps * mass**2) + (-7 * i * eeyy / 4 - 7 * i * eeyy * log / 2) / mass**2) * current_with_phi2,
-        "hFermion-lScalar-lScalar": h * (i * yy * light_mass**2 / (eps * mass**2) + (3 * i * yy * light_mass**2 / 2 + i * yy * light_mass**2 * log) / mass**2) * current,
-        "hFermion-lScalar-lFermion": h * (-i * yyyy / (2 * eps * mass**2) + (-i * yyyy / 2 - i * yyyy * log / 2) / mass**2) * current_with_phi2,
-        "hFermion-lFermion-lScalar": h * (-i * yyyy / (2 * eps * mass**2) + (-i * yyyy / 2 - i * yyyy * log / 2) / mass**2) * current_with_phi2,
-        "hFermion-lFermion-lVector": h * (3 * i * eeyy / (2 * eps * mass**2) + (3 * i * eeyy / 4 + 3 * i * eeyy * log / 2) / mass**2) * current_with_phi2,
-        "hFermion-lVector-lFermion": h * (3 * i * eeyy / (2 * eps * mass**2) + (3 * i * eeyy / 4 + 3 * i * eeyy * log / 2) / mass**2) * current_with_phi2,
-        "hFermion-lScalar-hFermion-lScalar": Expression.num(0),
-        "hFermion-lScalar-hFermion-lFermion": -i * h * yyyy * current_with_phi2 / (4 * mass**2),
-        "hFermion-lFermion-hFermion-lFermion": 13 * h * yyyy * phi**3 * box_phi_1 / (18 * mass**2) + h * phi**4 * (-yyyy / eps - yyyy * log),
-        "hFermion-lFermion-lVector-lFermion": h * (i * eeyy / (2 * eps * mass**2) + (i * eeyy / 4 + i * eeyy * log / 2) / mass**2) * current_with_phi2,
-        "hFermion-lFermion-hFermion-lFermion-hFermion-lFermion": h * ybar**3 * y**3 * phi**6 / (3 * mass**2),
-    }
-
-
-def _vlf_log_trace_expression(theory: Theory) -> Expression:
-    (_phi, _y, _ybar, _e, mass, _light_mass, _mu, _nu, _rho, log, field_strength, fs_div_nu, fs_div_rho, *_rest) = _vlf_parts(theory)
-    return s.hbar * field_strength**2 * (-Expression.num(1) / (3 * s.DimRegEpsilon) - log / 3) - 2 * s.hbar * fs_div_nu * fs_div_rho / (15 * mass**2)
-
-
 def power_trace_expression(context: MatchingContext, trace: FunctionalTrace | str) -> Expression:
-    """Evaluate one VLF power-type supertrace selected by ``trace``."""
+    """Evaluate one selected power-type supertrace.
 
-    name = trace if isinstance(trace, str) else trace.name
-    if not _is_vlf_toy_model(context.theory):
-        raise NotImplementedError("power trace evaluation is currently implemented for the VLF toy model")
-    expressions = _vlf_power_trace_expressions(context.theory)
-    if name not in expressions:
-        raise KeyError(f"Unknown power trace {name!r}")
-    return normalize_ncm(expressions[name].expand())
+    Generic power-type trace evaluation is not implemented yet. The function
+    validates the requested trace and then raises instead of returning
+    model-specific matching coefficients.
+    """
+
+    _trace_from_name(context, trace)
+    raise NotImplementedError("generic power-type supertrace evaluation is not implemented yet")
 
 
 def log_trace_expression(context: MatchingContext, trace: FunctionalTrace | str | None = None) -> Expression:
-    """Evaluate the VLF log-type supertrace contribution."""
+    """Evaluate one selected log-type supertrace.
 
-    if not _is_vlf_toy_model(context.theory):
-        raise NotImplementedError("log trace evaluation is currently implemented for the VLF toy model")
+    Generic log-type trace evaluation is not implemented yet. The function
+    validates the requested trace and then raises instead of returning
+    model-specific matching coefficients.
+    """
+
     if trace is not None:
-        name = trace if isinstance(trace, str) else trace.name
-        if name != FieldDofClass.H_FERMION.value:
-            raise KeyError(f"Unknown log trace {name!r}")
-    return normalize_ncm(_vlf_log_trace_expression(context.theory).expand())
+        _trace_from_name(context, trace)
+    raise NotImplementedError("generic log-type supertrace evaluation is not implemented yet")
 
 
 def evaluate_functional_trace(context: MatchingContext, trace: FunctionalTrace | str) -> FunctionalTraceEvaluation:
@@ -836,11 +625,12 @@ def evaluate_functional_trace(context: MatchingContext, trace: FunctionalTrace |
 
 
 def covariant_loop(theory: Theory, lagrangian: Expression, *, eft_order: int = 6, trace: str | FunctionalTrace | None = None) -> Expression:
-    """Return VLF one-loop matching contributions through ``eft_order``.
+    """Return generic one-loop functional matching contributions.
 
-    With ``trace=None`` the sum of the selected log- and power-type traces is
-    returned. Passing a trace label such as ``"hFermion-lScalar"`` evaluates a
-    single power trace; passing ``"hFermion"`` evaluates the log trace.
+    The context, fluctuation operators, and trace templates can be built, but
+    generic trace evaluation is not complete. Calls that require evaluating a
+    trace raise ``NotImplementedError`` rather than returning model-specific
+    matching coefficients.
     """
 
     context = matching_context(theory, lagrangian, eft_order=eft_order)
@@ -848,14 +638,15 @@ def covariant_loop(theory: Theory, lagrangian: Expression, *, eft_order: int = 6
         evaluation = evaluate_functional_trace(context, trace)
         return series_eft(evaluation.expression, theory, eft_order=eft_order, heavy_field_dimension=False)
 
-    out = Expression.num(0)
-    for selected_trace in context.trace_inventory:
-        out = out + evaluate_functional_trace(context, selected_trace).expression
-    return series_eft(normalize_ncm(out.expand()), theory, eft_order=eft_order, heavy_field_dimension=False)
+    raise NotImplementedError("generic one-loop functional trace evaluation is not implemented yet")
 
 
 def evaluate_loop_functions(expr: Expression) -> Expression:
-    """Evaluate supported Matchete-style finite loop-function placeholders."""
+    """Apply currently supported loop-function handling to ``expr``.
+
+    General Matchete-style ``LF`` evaluation is not implemented yet; this is
+    currently an expansion-only placeholder.
+    """
 
     return expr.expand()
 
