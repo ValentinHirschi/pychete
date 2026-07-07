@@ -903,7 +903,7 @@ def ncm_contains_target(match: dict[Expression, Expression], target: Expression)
     def contains(item: Expression) -> bool:
         if bool(item == target):
             return True
-        if is_head(item, s.NCM) or is_head(item, s.DiracProduct):
+        if is_head(item, s.NCM) or is_head(item, s.FuncNCM) or is_head(item, s.DiracProduct):
             return any(contains(item[i]) for i in range(len(item)))
         return False
 

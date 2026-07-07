@@ -169,3 +169,96 @@
 - Verified with:
   `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
 - Current result after the purge: 115 passed, 1 skipped.
+
+## Generic MatchingContext Subgoal
+
+- Started the scoped implementation for a model-agnostic `MatchingContext` comparable to Matchete `SetSubstitutions[..., Mode -> Matching]`.
+- Reconfirmed from Matchete reference files:
+  - `FunctionalTools.m` `FluctuationOperator` computes ordered second variations and applies a sign when the second differentiated field is fermionic/ghost-like.
+  - `Definitions.m` `KinOpLagrangian` subtracts heavy kinetic plus heavy mass terms, but sets light masses to zero so light masses remain in X terms.
+  - `Matching.m` `SetSubstitutions` builds `$XFieldDofs`, `$XOrders`, `$XOrdMin`, `$Msubs`, `$Gsubs`, and derives power traces via `ListPowerTypeTraces`.
+- Local current state before edits:
+  - `src/pychete/one_loop.py` has generic scaffolding only, but its context lacks X-order inventories and power traces.
+  - `src/pychete/functional.py` already preserves derivative-hit terms as `FuncNCM(OpenCD(...), ...)` for field derivatives, but it does not yet model gauge-field variation of covariant derivatives.
+  - `AGENTS.md` already contains the prominent no-model-specific-physics rule for `src/pychete`.
+- Next edits will add only generic machinery: Matchete-like kinetic subtraction, X-term metadata/inventories, cyclic power-trace enumeration, and fixture-backed tests for the VLF benchmark context without runtime Matchete dependency.
+
+## Generic MatchingContext Implementation
+
+- Extended ordered functional derivatives:
+  - `FuncNCM` now varies explicitly like `NCM`, so second variations no longer leak Symbolica backend `der(...)` placeholders.
+  - Existing field-derivative hits continue to preserve open derivative order as `FuncNCM(OpenCD(...), ...)`.
+- Added `kinetic_operator_lagrangian(...)`:
+  - heavy fields subtract kinetic plus heavy mass terms;
+  - light fields subtract kinetic terms only, leaving light masses as X terms;
+  - vectors use the current pychete gauge kinetic normalization.
+- Extended `MatchingContext` with Matchete-like inventories:
+  - `x_terms`/`fluctuation_operators`;
+  - `x_orders`;
+  - `x_order_min`;
+  - `mass_substitutions` and `gauge_substitutions` aliases.
+- Replaced the empty power-trace placeholder with a generic `ListPowerTypeTraces`-style recursion using class-pair X-order minima and cyclic de-duplication.
+- Added a generic charged-matter/gauge-vector X-term supplement for the current compact pychete `CD` representation. This is model-agnostic and uses stored group charges; it is enough for the U(1) vector interactions needed by the VLF benchmark context.
+- Added the development-only Wolfram helper `mathematica/export_vlf_matching_context.wls`; pytest does not call Wolfram or read Matchete implementation code.
+- Added the committed fixture `tests/fixtures/matchete/vlf_matching_context.json` and runtime fixture tests for:
+  - VLF dofs;
+  - mass and gauge substitutions;
+  - X-order minima and X-order entries;
+  - representative X terms;
+  - exact power/log trace inventory.
+- Added regression tests for:
+  - open-CD functional derivatives;
+  - `FuncNCM` second variations;
+  - light masses retained after kinetic subtraction;
+  - generic U(1) charged-fermion vector X terms;
+  - no VLF-specific one-loop hooks in `src/pychete`;
+  - one-loop trace evaluation still raising `NotImplementedError`.
+- Verified no forbidden VLF hooks with:
+  `rg -n "VLF_toy_model|_vlf|required_fields|required_couplings|hFermion-lScalar-lScalar" src/pychete || true`
+- Verified with:
+  `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
+- Current result after the generic MatchingContext implementation: 122 passed, 1 skipped.
+
+## Scaled EFT-Order Metadata Follow-Up
+
+- User pointed out that `XTermMetadata.eft_order` used Python `fractions.Fraction` for exact half-integer metadata before converting to Symbolica expressions.
+- Audit result:
+  - `Fraction` was used directly in Python-side matching inventories for sorting, minima, sums, and trace selection.
+  - Symbolica conversion happened only at `XTermMetadata.order_expr()`.
+- Planned correction:
+  - remove `Fraction` entirely from one-loop metadata;
+  - store EFT order as a scaled integer, where `scaled_eft_order = 2 * EFT order`;
+  - keep Symbolica rational construction only at `order_expr()`/fixture serialization boundaries.
+- Implemented the correction:
+  - removed the `fractions.Fraction` import and all Fraction-typed one-loop metadata;
+  - changed `XTermMetadata` to store `scaled_eft_order`;
+  - changed `x_orders`/`x_order_min` inventories to store scaled integers;
+  - adjusted trace-order comparisons to compare against `2 * eft_order`;
+  - kept `XTermMetadata.order_expr()` as the single Symbolica conversion boundary;
+  - updated tests and fixture serialization helpers to display scaled orders as `1`, `3/2`, `5/2`, etc.
+- Verified no remaining Fraction/rational-metadata use with:
+  `rg -n "Fraction|metadata\\.eft_order|\\.numerator|\\.denominator|str\\(order\\)|order < 100|\\[0\\]\\[0\\].*100" src/pychete tests -g'*.py' || true`
+- Verified with:
+  `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
+- Current result after scaled EFT-order metadata cleanup: 122 passed, 1 skipped.
+
+## VLF Notebook Cleanup To Match Actual Loop Progress
+
+- Updated the VLF section of `examples/scalar_theory_playground.ipynb` so it no longer reads like evaluated VLF one-loop matching is available.
+- Retitled the section to "tree level and generic one-loop context".
+- Reworded the loop-matching explanation to state the current boundary precisely:
+  - generic `MatchingContext` construction exists;
+  - field dofs, mass/gauge substitutions, X-term metadata, X-order inventories, and trace inventories are inspectable;
+  - generic log/power supertrace evaluation and loop integration still raise `NotImplementedError`;
+  - no one-loop VLF Wilson coefficients are displayed.
+- Expanded the notebook example to print:
+  - field degrees of freedom;
+  - heavy mass substitutions;
+  - gauge substitutions;
+  - finite X-order minima;
+  - number of fluctuation operators;
+  - generated log and power trace inventories.
+- Added representative X-term samples for `phi->phi`, `Psi->Conj[psi]`, and `Psi->A` to show current generic context data without claiming trace evaluation.
+- Changed the trace-template example to select the generated `hFermion-lScalar` trace from the context inventory, show its class-level template, preview its instantiated template, and then demonstrate the public one-loop `NotImplementedError` boundary.
+- Validated notebook JSON and Python syntax for all code cells with:
+  `source "$HOME/.bashrc" && dependencies/.venv/bin/python - <<'PY' ... ast.parse(...) ... PY`

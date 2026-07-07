@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .eft import operator_dimension, series_eft
+from .functional import kinetic_operator_lagrangian
 from .indices import collect_indices, dummy_indices, open_indices, relabel_dummy_indices
 from .matching import HeavyFieldFamily, HeavyFieldSolution
 from .one_loop import (
@@ -91,6 +92,7 @@ __all__ = [
     "is_closed_spin_chain",
     "is_left_open_spin_chain",
     "is_right_open_spin_chain",
+    "kinetic_operator_lagrangian",
     "load_state",
     "latex_string",
     "log_trace_expression",

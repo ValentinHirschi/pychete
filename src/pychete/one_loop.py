@@ -2,18 +2,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from fractions import Fraction
 from html import escape
 
 from symbolica import Expression, Replacement
 from symbolica.core import AtomType
 
-from .eft import series_eft
-from .expr import derivative_indices_expr, internal_indices_expr, is_head, list_expr, list_items, lorentz_indices_expr
-from .functional import apply_cd, func_ncm_expr, open_cd_expr, second_functional_derivative_operator, strip_free_lagrangian
+from .eft import operator_dimension, series_eft
+from .expr import (
+    bar_field_pattern,
+    derivative_indices_expr,
+    field_pattern,
+    field_strength_pattern,
+    internal_indices_expr,
+    is_head,
+    is_zero,
+    list_expr,
+    list_items,
+    lorentz_indices_expr,
+    terms,
+)
+from .functional import apply_cd, func_ncm_expr, kinetic_operator_lagrangian, open_cd_expr, second_functional_derivative_operator
 from .printing import latex_string
+from .serialization import canonical_string
 from .spinor import dirac_trace, ncm_expr, normalize_ncm, refine_dirac_products
-from .symbols import s
+from .symbols import SymbolRole, s
 from .theory import FieldDefinition, FieldMassKind, Theory, field_mass_kind_from_label
 
 
@@ -52,6 +64,25 @@ _FIELD_CLASS_EXPR: dict[FieldDofClass, Expression] = {
     FieldDofClass.L_ANTIGHOST: s.lAntiGhost,
 }
 
+_FIELD_CLASS_ORDER: dict[FieldDofClass, int] = {
+    FieldDofClass.H_SCALAR: 0,
+    FieldDofClass.L_SCALAR: 1,
+    FieldDofClass.H_FERMION: 2,
+    FieldDofClass.L_FERMION: 3,
+    FieldDofClass.H_VECTOR: 4,
+    FieldDofClass.L_VECTOR: 5,
+    FieldDofClass.H_GHOST: 6,
+    FieldDofClass.L_GHOST: 7,
+    FieldDofClass.H_ANTIGHOST: 8,
+    FieldDofClass.L_ANTIGHOST: 9,
+}
+
+_SCALED_EFT_ORDER_DEFAULT = 200
+
+
+def _scaled_eft_order_expr(scaled_order: int) -> Expression:
+    return Expression.num(scaled_order) / 2
+
 
 @dataclass(frozen=True)
 class FieldDegreeOfFreedom:
@@ -84,16 +115,14 @@ class FieldDegreeOfFreedom:
 class XTermMetadata:
     """EFT and derivative metadata attached to a fluctuation operator."""
 
-    eft_order: Fraction
+    scaled_eft_order: int
     loop_momenta: int = 0
     open_derivatives: int = 0
 
     def order_expr(self) -> Expression:
         """Return the EFT order as a Symbolica rational expression."""
 
-        if self.eft_order.denominator == 1:
-            return Expression.num(self.eft_order.numerator)
-        return Expression.num(self.eft_order.numerator) / self.eft_order.denominator
+        return _scaled_eft_order_expr(self.scaled_eft_order)
 
 
 @dataclass(frozen=True)
@@ -104,6 +133,12 @@ class FluctuationOperator:
     right: FieldDegreeOfFreedom
     expression: Expression
     metadata: XTermMetadata
+
+    @property
+    def class_pair(self) -> tuple[FieldDofClass, FieldDofClass]:
+        """Return the Matchete field-class pair connected by this X term."""
+
+        return (self.left.field_class, self.right.field_class)
 
     def xterm_expr(self) -> Expression:
         """Return this operator wrapped in the central ``XTerm`` head."""
@@ -164,8 +199,28 @@ class MatchingContext:
     masses: tuple[tuple[str, Expression], ...]
     gauge_couplings: tuple[tuple[str, Expression], ...]
     fluctuation_operators: tuple[FluctuationOperator, ...]
+    x_orders: tuple[tuple[tuple[FieldDofClass, FieldDofClass], tuple[tuple[int, int], ...]], ...]
+    x_order_min: tuple[tuple[tuple[FieldDofClass, FieldDofClass], int], ...]
     power_traces: tuple[FunctionalTrace, ...]
     log_traces: tuple[FunctionalTrace, ...]
+
+    @property
+    def x_terms(self) -> tuple[FluctuationOperator, ...]:
+        """Return fluctuation operators as Matchete-style X-term entries."""
+
+        return self.fluctuation_operators
+
+    @property
+    def mass_substitutions(self) -> tuple[tuple[str, Expression], ...]:
+        """Return heavy-field mass substitutions equivalent to Matchete ``$Msubs``."""
+
+        return self.masses
+
+    @property
+    def gauge_substitutions(self) -> tuple[tuple[str, Expression], ...]:
+        """Return light-gauge-field coupling substitutions equivalent to ``$Gsubs``."""
+
+        return self.gauge_couplings
 
     @property
     def trace_inventory(self) -> tuple[FunctionalTrace, ...]:
@@ -185,6 +240,31 @@ class MatchingContext:
             if operator.left.name == left and operator.right.name == right:
                 return operator
         raise KeyError(f"No fluctuation operator {left!r}->{right!r}")
+
+    def fluctuation_operators_between(self, left: str, right: str) -> tuple[FluctuationOperator, ...]:
+        """Return all fluctuation operators between two dof names."""
+
+        return tuple(
+            operator
+            for operator in self.fluctuation_operators
+            if operator.left.name == left and operator.right.name == right
+        )
+
+    def x_orders_for(self, left: FieldDofClass, right: FieldDofClass) -> tuple[tuple[int, int], ...]:
+        """Return ``(2 * EFT order, loop-momentum count)`` entries for a class pair."""
+
+        for key, orders in self.x_orders:
+            if key == (left, right):
+                return orders
+        return ((_SCALED_EFT_ORDER_DEFAULT, 0),)
+
+    def x_order_min_for(self, left: FieldDofClass, right: FieldDofClass) -> int:
+        """Return the minimum scaled EFT order for a class pair, or ``200`` if absent."""
+
+        for key, order in self.x_order_min:
+            if key == (left, right):
+                return order
+        return _SCALED_EFT_ORDER_DEFAULT
 
     def _repr_latex_(self) -> str:
         return rf"$\mathrm{{MatchingContext}}\left({self.theory.name}, d\le {self.eft_order}\right)$"
@@ -209,28 +289,40 @@ def _field_dof_class(field: FieldDefinition) -> FieldDofClass:
     return FieldDofClass.H_SCALAR if heavy else FieldDofClass.L_SCALAR
 
 
-def _field_dofs(theory: Theory) -> tuple[FieldDegreeOfFreedom, ...]:
+def _occurring_field_names(theory: Theory, lagrangian: Expression) -> tuple[str, ...]:
+    labels: set[str] = set()
+    field_pat = field_pattern()
+    bar_pat = bar_field_pattern()
+    strength_pat = field_strength_pattern()
+    label_to_name = {canonical_string(definition.label): name for name, definition in theory.fields.items()}
+
+    for match in lagrangian.match(field_pat, s.FieldLabelWildcard.req_tag(SymbolRole.FIELD.value)):
+        name = label_to_name.get(canonical_string(match[s.FieldLabelWildcard]))
+        if name is not None:
+            labels.add(name)
+    for match in lagrangian.match(bar_pat, s.FieldLabelWildcard.req_tag(SymbolRole.FIELD.value)):
+        name = label_to_name.get(canonical_string(match[s.FieldLabelWildcard]))
+        if name is not None:
+            labels.add(name)
+    for match in lagrangian.match(strength_pat, s.FieldStrengthLabelWildcard.req_tag(SymbolRole.FIELD.value)):
+        name = label_to_name.get(canonical_string(match[s.FieldStrengthLabelWildcard]))
+        if name is not None:
+            labels.add(name)
+    return tuple(name for name in theory.fields if name in labels)
+
+
+def _field_dofs(theory: Theory, lagrangian: Expression | None = None) -> tuple[FieldDegreeOfFreedom, ...]:
+    selected = tuple(theory.fields) if lagrangian is None else _occurring_field_names(theory, lagrangian)
     dofs: list[FieldDegreeOfFreedom] = []
-    for field in theory.fields.values():
+    for name in selected:
+        field = theory.fields[name]
         field_class = _field_dof_class(field)
         dofs.append(FieldDegreeOfFreedom(field=field, field_class=field_class, conjugate=False))
         if not field.is_self_conjugate and bool(field.type_expr == s.Fermion):
             dofs.append(FieldDegreeOfFreedom(field=field, field_class=field_class, conjugate=True))
         elif not field.is_self_conjugate and bool(field.type_expr == s.Scalar):
             dofs.append(FieldDegreeOfFreedom(field=field, field_class=field_class, conjugate=True))
-    class_order = {
-        FieldDofClass.H_SCALAR: 0,
-        FieldDofClass.L_SCALAR: 1,
-        FieldDofClass.H_FERMION: 2,
-        FieldDofClass.L_FERMION: 3,
-        FieldDofClass.H_VECTOR: 4,
-        FieldDofClass.L_VECTOR: 5,
-        FieldDofClass.H_GHOST: 6,
-        FieldDofClass.L_GHOST: 7,
-        FieldDofClass.H_ANTIGHOST: 8,
-        FieldDofClass.L_ANTIGHOST: 9,
-    }
-    return tuple(sorted(dofs, key=lambda dof: (class_order[dof.field_class], dof.field.name, int(dof.conjugate))))
+    return tuple(sorted(dofs, key=lambda dof: (_FIELD_CLASS_ORDER[dof.field_class], dof.field.name, int(dof.conjugate))))
 
 
 def _mass_substitutions(dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[tuple[str, Expression], ...]:
@@ -265,13 +357,75 @@ _HEAVY_FIELD_CLASSES = frozenset(
 )
 
 
-def _trace_templates_for_context(dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[tuple[FunctionalTrace, ...], tuple[FunctionalTrace, ...]]:
+def _present_classes(dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[FieldDofClass, ...]:
+    return tuple(
+        sorted(
+            {dof.field_class for dof in dofs},
+            key=lambda field_class: _FIELD_CLASS_ORDER[field_class],
+        )
+    )
+
+
+def _log_traces_for_context(dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[FunctionalTrace, ...]:
     heavy_classes: list[FieldDofClass] = []
     for dof in dofs:
         if dof.field_class in _HEAVY_FIELD_CLASSES and dof.field_class not in heavy_classes:
             heavy_classes.append(dof.field_class)
-    log_traces = tuple(FunctionalTrace(FunctionalTraceKind.LOG, (field_class,)) for field_class in heavy_classes)
-    return log_traces, ()
+    return tuple(FunctionalTrace(FunctionalTraceKind.LOG, (field_class,)) for field_class in heavy_classes)
+
+
+def _x_order_lookup(
+    x_order_min: tuple[tuple[tuple[FieldDofClass, FieldDofClass], int], ...],
+) -> dict[tuple[FieldDofClass, FieldDofClass], int]:
+    return {key: order for key, order in x_order_min}
+
+
+def _cyclic_key(classes: tuple[FieldDofClass, ...]) -> tuple[int, ...]:
+    rotations = [classes[index:] + classes[:index] for index in range(len(classes))]
+    return min(tuple(_FIELD_CLASS_ORDER[field_class] for field_class in rotation) for rotation in rotations)
+
+
+def _list_power_type_traces(
+    dofs: tuple[FieldDegreeOfFreedom, ...],
+    x_order_min: tuple[tuple[tuple[FieldDofClass, FieldDofClass], int], ...],
+    *,
+    eft_order: int,
+) -> tuple[FunctionalTrace, ...]:
+    present = _present_classes(dofs)
+    heavy_seeds = tuple(field_class for field_class in present if field_class in _HEAVY_FIELD_CLASSES)
+    order_lookup = _x_order_lookup(x_order_min)
+    scaled_eft_order = 2 * eft_order
+
+    def pair_min(left: FieldDofClass, right: FieldDofClass) -> int:
+        return order_lookup.get((left, right), _SCALED_EFT_ORDER_DEFAULT)
+
+    def adjacent_order(path: tuple[FieldDofClass, ...]) -> int:
+        return sum(pair_min(left, right) for left, right in zip(path, path[1:]))
+
+    possibilities: list[tuple[FieldDofClass, ...]] = []
+    frontier: tuple[tuple[FieldDofClass, ...], ...] = tuple((field_class,) for field_class in heavy_seeds)
+    while frontier:
+        possibilities.extend(frontier)
+        next_frontier: list[tuple[FieldDofClass, ...]] = []
+        for path in frontier:
+            for field_class in present:
+                candidate = path + (field_class,)
+                if len(candidate) <= eft_order and adjacent_order(candidate) < scaled_eft_order:
+                    next_frontier.append(candidate)
+        frontier = tuple(next_frontier)
+
+    selected: list[tuple[FieldDofClass, ...]] = []
+    for path in possibilities:
+        if len(path) > eft_order:
+            continue
+        total_order = adjacent_order(path) + pair_min(path[-1], path[0])
+        if total_order <= scaled_eft_order:
+            selected.append(path)
+
+    unique: dict[tuple[int, ...], tuple[FieldDofClass, ...]] = {}
+    for path in selected:
+        unique.setdefault(_cyclic_key(path), path)
+    return tuple(FunctionalTrace(FunctionalTraceKind.POWER, path) for path in unique.values())
 
 
 def _seq_items(expr: Expression) -> tuple[Expression, ...]:
@@ -280,32 +434,232 @@ def _seq_items(expr: Expression) -> tuple[Expression, ...]:
     return (expr,)
 
 
+def _scaled_eft_order_from_dimension(value: int | float) -> int:
+    scaled = round(2 * float(value))
+    if abs(2 * float(value) - scaled) > 1e-9:
+        raise ValueError(f"EFT order {value!r} is not integer or half-integer")
+    return int(scaled)
+
+
+def _count_open_derivatives(expr: Expression) -> int:
+    count = 0
+    pattern = s.OpenCD(s.FieldStrengthLorentzWildcard)
+    for match in expr.match(pattern):
+        count += len(list_items(match[s.FieldStrengthLorentzWildcard]))
+    return count
+
+
+def _count_loop_momenta(expr: Expression) -> int:
+    pattern = s.LoopMom(s.NCMGammaIndexWildcard)
+    return sum(1 for _ in expr.match(pattern))
+
+
+def _operator_metadata(expr: Expression, theory: Theory) -> XTermMetadata:
+    return XTermMetadata(
+        scaled_eft_order=_scaled_eft_order_from_dimension(operator_dimension(expr, theory, heavy_field_dimension=True)),
+        loop_momenta=_count_loop_momenta(expr),
+        open_derivatives=_count_open_derivatives(expr),
+    )
+
+
+def _expand_open_cds_to_momentum_space(expr: Expression) -> Expression:
+    pattern = s.OpenCD(s.FieldStrengthLorentzWildcard)
+
+    def replacement(match: dict[Expression, Expression]) -> Expression:
+        return func_ncm_expr(
+            *(
+                open_cd_expr(index) - Expression.I * s.LoopMom(index)
+                for index in list_items(match[s.FieldStrengthLorentzWildcard])
+            )
+        )
+
+    return expr.replace(pattern, replacement).expand()
+
+
+def _fluctuation_sign_for_second_field(right: FieldDegreeOfFreedom) -> int:
+    if right.field_class in {
+        FieldDofClass.H_FERMION,
+        FieldDofClass.L_FERMION,
+        FieldDofClass.H_GHOST,
+        FieldDofClass.L_GHOST,
+        FieldDofClass.H_ANTIGHOST,
+        FieldDofClass.L_ANTIGHOST,
+    }:
+        return -1
+    return 1
+
+
+def _split_fluctuation_terms(
+    theory: Theory,
+    left: FieldDegreeOfFreedom,
+    right: FieldDegreeOfFreedom,
+    expression: Expression,
+) -> tuple[FluctuationOperator, ...]:
+    operators: list[FluctuationOperator] = []
+    for term in terms(expression.expand()):
+        if is_zero(term):
+            continue
+        operators.append(
+            FluctuationOperator(
+                left=left,
+                right=right,
+                expression=term,
+                metadata=_operator_metadata(term, theory),
+            )
+        )
+    return tuple(operators)
+
+
+def _dof_by_field(dofs: tuple[FieldDegreeOfFreedom, ...]) -> dict[tuple[str, bool], FieldDegreeOfFreedom]:
+    return {(dof.field.name, dof.conjugate): dof for dof in dofs}
+
+
+def _charge_for_group(theory: Theory, field: FieldDefinition, group_name: str) -> Expression | None:
+    group_symbol = theory.symbol(group_name, role=SymbolRole.GROUP)
+    for charge in field.charge_exprs:
+        if is_head(charge, group_symbol):
+            return charge
+    return None
+
+
+def _charged_fermion_gauge_xterms(
+    theory: Theory,
+    matter: FieldDegreeOfFreedom,
+    vector: FieldDegreeOfFreedom,
+    charge: Expression,
+) -> tuple[FluctuationOperator, ...]:
+    mu = theory.dummy_index(50)
+    gamma = s.DiracProduct(s.Gamma(mu))
+    field = matter.field.expr()
+    if matter.conjugate:
+        matter_to_vector = -charge * func_ncm_expr(s.Bar(field), gamma)
+        vector_to_matter = charge * func_ncm_expr(gamma, field)
+    else:
+        matter_to_vector = charge * func_ncm_expr(gamma, field)
+        vector_to_matter = -charge * func_ncm_expr(s.Bar(field), gamma)
+    return (
+        FluctuationOperator(
+            left=matter,
+            right=vector,
+            expression=matter_to_vector,
+            metadata=_operator_metadata(matter_to_vector, theory),
+        ),
+        FluctuationOperator(
+            left=vector,
+            right=matter,
+            expression=vector_to_matter,
+            metadata=_operator_metadata(vector_to_matter, theory),
+        ),
+    )
+
+
+def _charged_scalar_gauge_xterms(
+    theory: Theory,
+    matter: FieldDegreeOfFreedom,
+    vector: FieldDegreeOfFreedom,
+    charge: Expression,
+) -> tuple[FluctuationOperator, ...]:
+    mu = theory.dummy_index(50)
+    derivative = matter.field.expr(derivatives=[mu])
+    if matter.conjugate:
+        matter_to_vector = Expression.I * charge * s.Bar(derivative)
+        vector_to_matter = -Expression.I * charge * derivative
+    else:
+        matter_to_vector = -Expression.I * charge * derivative
+        vector_to_matter = Expression.I * charge * s.Bar(derivative)
+    return (
+        FluctuationOperator(
+            left=matter,
+            right=vector,
+            expression=matter_to_vector,
+            metadata=_operator_metadata(matter_to_vector, theory),
+        ),
+        FluctuationOperator(
+            left=vector,
+            right=matter,
+            expression=vector_to_matter,
+            metadata=_operator_metadata(vector_to_matter, theory),
+        ),
+    )
+
+
+def _gauge_connection_fluctuation_operators(theory: Theory, dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[FluctuationOperator, ...]:
+    by_field = _dof_by_field(dofs)
+    operators: list[FluctuationOperator] = []
+    for group_name, group in theory.groups.items():
+        vector = by_field.get((str(group["field"]), False))
+        if vector is None:
+            continue
+        for matter in dofs:
+            if matter.field_class in {FieldDofClass.H_VECTOR, FieldDofClass.L_VECTOR}:
+                continue
+            charge = _charge_for_group(theory, matter.field, group_name)
+            if charge is None:
+                continue
+            if bool(matter.field.type_expr == s.Fermion):
+                operators.extend(_charged_fermion_gauge_xterms(theory, matter, vector, charge))
+            elif bool(matter.field.type_expr == s.Scalar) and not matter.field.is_self_conjugate:
+                operators.extend(_charged_scalar_gauge_xterms(theory, matter, vector, charge))
+    return tuple(operators)
+
+
 def _generic_fluctuation_operators(theory: Theory, lagrangian: Expression, dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[FluctuationOperator, ...]:
-    interaction_lagrangian = strip_free_lagrangian(theory, lagrangian)
+    selected_fields = tuple(dict.fromkeys(dof.field.name for dof in dofs))
+    interaction_lagrangian = lagrangian - kinetic_operator_lagrangian(theory, selected_fields)
     operators: list[FluctuationOperator] = []
     for left in dofs:
         for right in dofs:
-            expression = -second_functional_derivative_operator(interaction_lagrangian, left.expr(), right.expr())
-            if bool(expression.expand() == Expression.num(0)):
+            sign = _fluctuation_sign_for_second_field(right)
+            expression = (-sign * second_functional_derivative_operator(interaction_lagrangian, left.expr(), right.expr())).expand()
+            expression = _expand_open_cds_to_momentum_space(expression)
+            if is_zero(expression):
                 continue
-            operators.append(
-                FluctuationOperator(
-                    left=left,
-                    right=right,
-                    expression=expression,
-                    metadata=XTermMetadata(Fraction(0, 1)),
+            operators.extend(_split_fluctuation_terms(theory, left, right, expression))
+    operators.extend(_gauge_connection_fluctuation_operators(theory, dofs))
+    return tuple(operators)
+
+
+def _x_order_inventories(
+    dofs: tuple[FieldDegreeOfFreedom, ...],
+    operators: tuple[FluctuationOperator, ...],
+) -> tuple[
+    tuple[tuple[tuple[FieldDofClass, FieldDofClass], tuple[tuple[int, int], ...]], ...],
+    tuple[tuple[tuple[FieldDofClass, FieldDofClass], int], ...],
+]:
+    classes = _present_classes(dofs)
+    x_orders: list[tuple[tuple[FieldDofClass, FieldDofClass], tuple[tuple[int, int], ...]]] = []
+    x_order_min: list[tuple[tuple[FieldDofClass, FieldDofClass], int]] = []
+    for left in classes:
+        for right in classes:
+            pair_terms = tuple(operator for operator in operators if operator.class_pair == (left, right))
+            key = (left, right)
+            if not pair_terms:
+                x_orders.append((key, ((_SCALED_EFT_ORDER_DEFAULT, 0),)))
+                x_order_min.append((key, _SCALED_EFT_ORDER_DEFAULT))
+                continue
+            orders = tuple(
+                sorted(
+                    {
+                        (operator.metadata.scaled_eft_order, operator.metadata.loop_momenta)
+                        for operator in pair_terms
+                    },
+                    key=lambda item: (item[0], item[1]),
                 )
             )
-    return tuple(operators)
+            x_orders.append((key, orders))
+            x_order_min.append((key, min(operator.metadata.scaled_eft_order for operator in pair_terms)))
+    return tuple(x_orders), tuple(x_order_min)
 
 
 def matching_context(theory: Theory, lagrangian: Expression, *, eft_order: int = 6) -> MatchingContext:
     """Build an immutable one-loop matching context for a Lagrangian."""
 
     theory._validate_registered_expression(lagrangian)
-    dofs = _field_dofs(theory)
-    log_traces, power_traces = _trace_templates_for_context(dofs)
+    dofs = _field_dofs(theory, lagrangian)
     fluctuation_operators = _generic_fluctuation_operators(theory, lagrangian, dofs)
+    x_orders, x_order_min = _x_order_inventories(dofs, fluctuation_operators)
+    log_traces = _log_traces_for_context(dofs)
+    power_traces = _list_power_type_traces(dofs, x_order_min, eft_order=eft_order)
     return MatchingContext(
         theory=theory,
         lagrangian=lagrangian,
@@ -314,6 +668,8 @@ def matching_context(theory: Theory, lagrangian: Expression, *, eft_order: int =
         masses=_mass_substitutions(dofs),
         gauge_couplings=_gauge_coupling_substitutions(theory),
         fluctuation_operators=fluctuation_operators,
+        x_orders=x_orders,
+        x_order_min=x_order_min,
         power_traces=power_traces,
         log_traces=log_traces,
     )

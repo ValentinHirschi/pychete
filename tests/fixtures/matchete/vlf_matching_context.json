@@ -1,0 +1,247 @@
+{
+  "eft_order": 6,
+  "field_dofs": [
+    {
+      "class": "lScalar",
+      "name": "phi"
+    },
+    {
+      "class": "hFermion",
+      "name": "Psi"
+    },
+    {
+      "class": "hFermion",
+      "name": "Conj[Psi]"
+    },
+    {
+      "class": "lFermion",
+      "name": "psi"
+    },
+    {
+      "class": "lFermion",
+      "name": "Conj[psi]"
+    },
+    {
+      "class": "lVector",
+      "name": "A"
+    }
+  ],
+  "gauge_substitutions": [
+    {
+      "expression": "pychete::Coupling(VLF_toy_model::coupling_e,pychete::InternalIndices(),0)^2",
+      "field": "A"
+    }
+  ],
+  "log_traces": [
+    "hFermion"
+  ],
+  "mass_substitutions": [
+    {
+      "dof": "Psi",
+      "expression": "pychete::Coupling(VLF_toy_model::coupling_M,pychete::InternalIndices(),0)"
+    },
+    {
+      "dof": "Conj[Psi]",
+      "expression": "pychete::Coupling(VLF_toy_model::coupling_M,pychete::InternalIndices(),0)"
+    }
+  ],
+  "power_traces": [
+    "hFermion-lScalar",
+    "hFermion-lFermion",
+    "hFermion-lVector",
+    "hFermion-lScalar-lScalar",
+    "hFermion-lScalar-lFermion",
+    "hFermion-lFermion-lScalar",
+    "hFermion-lFermion-lVector",
+    "hFermion-lVector-lFermion",
+    "hFermion-lScalar-hFermion-lScalar",
+    "hFermion-lScalar-hFermion-lFermion",
+    "hFermion-lFermion-hFermion-lFermion",
+    "hFermion-lFermion-lVector-lFermion",
+    "hFermion-lFermion-hFermion-lFermion-hFermion-lFermion"
+  ],
+  "source": "Matchete SetSubstitutions[Mode -> Matching] reference shape, committed for runtime-free pytest comparison",
+  "x_order_min_nondefault": [
+    {
+      "left": "lScalar",
+      "order": "2",
+      "right": "lScalar"
+    },
+    {
+      "left": "lScalar",
+      "order": "3/2",
+      "right": "hFermion"
+    },
+    {
+      "left": "lScalar",
+      "order": "5/2",
+      "right": "lFermion"
+    },
+    {
+      "left": "hFermion",
+      "order": "3/2",
+      "right": "lScalar"
+    },
+    {
+      "left": "hFermion",
+      "order": "1",
+      "right": "lFermion"
+    },
+    {
+      "left": "hFermion",
+      "order": "5/2",
+      "right": "lVector"
+    },
+    {
+      "left": "lFermion",
+      "order": "5/2",
+      "right": "lScalar"
+    },
+    {
+      "left": "lFermion",
+      "order": "1",
+      "right": "hFermion"
+    },
+    {
+      "left": "lFermion",
+      "order": "3/2",
+      "right": "lVector"
+    },
+    {
+      "left": "lVector",
+      "order": "5/2",
+      "right": "hFermion"
+    },
+    {
+      "left": "lVector",
+      "order": "3/2",
+      "right": "lFermion"
+    }
+  ],
+  "x_orders_nondefault": [
+    {
+      "left": "lScalar",
+      "orders": [
+        [
+          "2",
+          0
+        ]
+      ],
+      "right": "lScalar"
+    },
+    {
+      "left": "lScalar",
+      "orders": [
+        [
+          "3/2",
+          0
+        ]
+      ],
+      "right": "hFermion"
+    },
+    {
+      "left": "lScalar",
+      "orders": [
+        [
+          "5/2",
+          0
+        ]
+      ],
+      "right": "lFermion"
+    },
+    {
+      "left": "hFermion",
+      "orders": [
+        [
+          "3/2",
+          0
+        ]
+      ],
+      "right": "lScalar"
+    },
+    {
+      "left": "hFermion",
+      "orders": [
+        [
+          "1",
+          0
+        ]
+      ],
+      "right": "lFermion"
+    },
+    {
+      "left": "hFermion",
+      "orders": [
+        [
+          "5/2",
+          0
+        ]
+      ],
+      "right": "lVector"
+    },
+    {
+      "left": "lFermion",
+      "orders": [
+        [
+          "5/2",
+          0
+        ]
+      ],
+      "right": "lScalar"
+    },
+    {
+      "left": "lFermion",
+      "orders": [
+        [
+          "1",
+          0
+        ]
+      ],
+      "right": "hFermion"
+    },
+    {
+      "left": "lFermion",
+      "orders": [
+        [
+          "3/2",
+          0
+        ]
+      ],
+      "right": "lVector"
+    },
+    {
+      "left": "lVector",
+      "orders": [
+        [
+          "5/2",
+          0
+        ]
+      ],
+      "right": "hFermion"
+    },
+    {
+      "left": "lVector",
+      "orders": [
+        [
+          "3/2",
+          0
+        ]
+      ],
+      "right": "lFermion"
+    }
+  ],
+  "x_term_samples": {
+    "Conj[Psi]->psi": [
+      "-pychete::Field(VLF_toy_model::field_phi,pychete::Scalar,pychete::InternalIndices(),pychete::DerivativeIndices())*pychete::Bar(pychete::Coupling(VLF_toy_model::coupling_y,pychete::InternalIndices(),0))*pychete::DiracProduct(pychete::PL)"
+    ],
+    "Psi->A": [
+      "pychete::FuncNCM(pychete::DiracProduct(pychete::Gamma(pychete::Index(pychete::dummy_index(50),pychete::Lorentz))),pychete::Field(VLF_toy_model::field_Psi,pychete::Fermion,pychete::InternalIndices(),pychete::DerivativeIndices()))*VLF_toy_model::group_U1e(1)"
+    ],
+    "Psi->Conj[psi]": [
+      "pychete::Field(VLF_toy_model::field_phi,pychete::Scalar,pychete::InternalIndices(),pychete::DerivativeIndices())*pychete::DiracProduct(pychete::PR)*pychete::Coupling(VLF_toy_model::coupling_y,pychete::InternalIndices(),0)"
+    ],
+    "phi->phi": [
+      "pychete::Coupling(VLF_toy_model::coupling_m,pychete::InternalIndices(),1)^2"
+    ]
+  }
+}

@@ -18,7 +18,7 @@ from .expr import (
 from .serialization import canonical_string
 from .symbols import SymbolRole, s
 from .spinor import is_barred_fermion, is_fermion_field, ncm_expr, ncm_target_restriction, normalize_ncm
-from .theory import FieldDefinition, FieldHandle, FieldVariation, Theory
+from .theory import FieldDefinition, FieldHandle, FieldMassKind, FieldVariation, Theory, field_mass_kind_from_label
 
 
 def _normalize_functional_expression(expr: Expression) -> Expression:
@@ -109,18 +109,19 @@ def _cd_variation_replacements(index: Expression) -> tuple[Replacement, ...]:
 
 def partial_functional_derivative(lagrangian: Expression, target_field: Expression) -> Expression:
     ncm_pat = s.NCM(s.NCMInnerWildcard)
+    func_ncm_pat = s.FuncNCM(s.NCMInnerWildcard)
 
     def is_fermionic_target(expr: Expression) -> bool:
         return is_fermion_field(expr) or is_barred_fermion(expr)
 
-    def ncm_items(match: dict[Expression, Expression]) -> tuple[Expression, ...]:
+    def ordered_items(match: dict[Expression, Expression]) -> tuple[Expression, ...]:
         matched = match[s.NCMInnerWildcard]
         if matched.get_type() is AtomType.Fn and matched.get_name() == "symbolica::arg":
             return tuple(matched[i] for i in range(len(matched)))
         return (matched,)
 
-    def ncm_variation(match: dict[Expression, Expression]) -> Expression:
-        items = ncm_items(match)
+    def ordered_variation(match: dict[Expression, Expression], *, functional: bool) -> Expression:
+        items = ordered_items(match)
         derivative = Expression.num(0)
         for index, item in enumerate(items):
             if not bool(item == target_field):
@@ -131,8 +132,16 @@ def partial_functional_derivative(lagrangian: Expression, target_field: Expressi
                 if is_fermion_field(previous) or is_barred_fermion(previous)
             )
             sign = -1 if preceding_fermions % 2 else 1
-            derivative = derivative + sign * ncm_expr(*(items[:index] + items[index + 1 :]))
-        return ncm_expr(*items) + s.FunctionalVariationParameter * derivative
+            builder = func_ncm_expr if functional else ncm_expr
+            derivative = derivative + sign * builder(*(items[:index] + items[index + 1 :]))
+        builder = func_ncm_expr if functional else ncm_expr
+        return builder(*items) + s.FunctionalVariationParameter * derivative
+
+    def ncm_variation(match: dict[Expression, Expression]) -> Expression:
+        return ordered_variation(match, functional=False)
+
+    def func_ncm_variation(match: dict[Expression, Expression]) -> Expression:
+        return ordered_variation(match, functional=True)
 
     target_replacement = Replacement(target_field, target_field + s.FunctionalVariationParameter)
     bar_protector = Replacement(
@@ -141,12 +150,13 @@ def partial_functional_derivative(lagrangian: Expression, target_field: Expressi
         s.FieldLabelWildcard.req_tag(SymbolRole.FIELD.value),
     )
     ncm_replacement = Replacement(ncm_pat, ncm_variation, ncm_target_restriction(target_field))
+    func_ncm_replacement = Replacement(func_ncm_pat, func_ncm_variation, ncm_target_restriction(target_field))
     replacements = (
-        [ncm_replacement, target_replacement, bar_protector]
+        [func_ncm_replacement, ncm_replacement, target_replacement, bar_protector]
         if bool(target_field.matches(bar_field_pattern(), partial=False))
-        else [ncm_replacement, bar_protector, target_replacement]
+        else [func_ncm_replacement, ncm_replacement, bar_protector, target_replacement]
         if is_fermionic_target(target_field)
-        else [bar_protector, target_replacement]
+        else [func_ncm_replacement, ncm_replacement, bar_protector, target_replacement]
     )
     varied = normalize_ncm(lagrangian.replace_multiple(replacements))
     return _normalize_functional_expression(
@@ -206,6 +216,51 @@ def second_functional_derivative_operator(
 
     first = functional_derivative_operator(lagrangian, left_target)
     return functional_derivative_operator(first, right_target)
+
+
+def kinetic_operator_lagrangian(
+    theory: Theory,
+    field_names: tuple[str, ...] | None = None,
+) -> Expression:
+    """Return the inverse-propagator part subtracted for matching.
+
+    This mirrors Matchete's ``KinOpLagrangian`` convention for matching mode:
+    heavy fields contribute kinetic and heavy-mass terms, while light fields
+    contribute only their kinetic terms so light masses remain interaction
+    X-terms. Gauge vectors use pychete's registered gauge kinetic
+    normalization.
+    """
+
+    selected = tuple(theory.fields) if field_names is None else field_names
+    out = Expression.num(0)
+    for name in selected:
+        definition = theory.fields[name]
+        handle = theory.field_handle(name)
+        type_expr = definition.type_expr
+        mu = theory.dummy_index(0)
+        field_expr = handle()
+        mass = definition.mass_expr() if field_mass_kind_from_label(definition.label) is FieldMassKind.HEAVY else None
+
+        if bool(type_expr == s.Scalar):
+            if definition.is_self_conjugate:
+                term = handle(derivatives=[mu]) ** 2 / 2
+                if mass is not None:
+                    term = term - mass**2 * field_expr**2 / 2
+            else:
+                term = s.Bar(handle(derivatives=[mu])) * handle(derivatives=[mu])
+                if mass is not None:
+                    term = term - mass**2 * s.Bar(field_expr) * field_expr
+            out = out + term
+        elif bool(type_expr == s.Fermion):
+            term = Expression.I * ncm_expr(s.Bar(field_expr), s.Gamma(mu), handle(derivatives=[mu]))
+            if mass is not None:
+                term = term - mass * ncm_expr(s.Bar(field_expr), field_expr)
+            out = out + term
+        elif is_head(type_expr, s.Vector):
+            out = out + theory.free_lag(name)
+        else:
+            out = out + theory.free_lag(name)
+    return _normalize_functional_expression(out.expand())
 
 
 def strip_free_lagrangian(theory: Theory, lagrangian: Expression, field_names: tuple[str, ...] | None = None) -> Expression:

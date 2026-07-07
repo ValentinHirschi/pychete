@@ -35,7 +35,7 @@ from tests.conftest import assert_expr_equal
 def _scalar_context():
     theory = Theory("generic_loop_scaffold")
     heavy = theory.define_field("H", s.Scalar, self_conjugate=True, mass=(FieldMassKind.HEAVY, "MH"))
-    light = theory.define_field("q", s.Scalar, self_conjugate=True, mass=0)
+    light = theory.define_field("q", s.Scalar, self_conjugate=True, mass=(FieldMassKind.LIGHT, "mq"))
     coupling = theory.define_coupling("g")
     lagrangian = theory.free_lag("H", "q") - coupling() * heavy() * light() ** 2
     return theory, lagrangian, heavy, light, coupling
@@ -49,11 +49,22 @@ def test_matching_context_extracts_general_dofs_masses_and_xterms() -> None:
     assert [dof.name for dof in ctx.dofs_by_class(FieldDofClass.L_SCALAR)] == ["q"]
     assert ctx.masses == (("H", theory.coupling_handle("MH")()),)
     assert [trace.name for trace in ctx.log_traces] == ["hScalar"]
-    assert ctx.power_traces == ()
+    assert [trace.name for trace in ctx.power_traces] == [
+        "hScalar-lScalar",
+        "hScalar-lScalar-lScalar",
+        "hScalar-lScalar-hScalar-lScalar",
+        "hScalar-lScalar-lScalar-lScalar",
+        "hScalar-lScalar-hScalar-lScalar-lScalar",
+        "hScalar-lScalar-hScalar-lScalar-hScalar-lScalar",
+    ]
+    assert ctx.x_order_min_for(FieldDofClass.H_SCALAR, FieldDofClass.L_SCALAR) == 2
+    assert ctx.x_order_min_for(FieldDofClass.L_SCALAR, FieldDofClass.L_SCALAR) == 4
 
     assert_expr_equal(ctx.fluctuation_operator("H", "q").expression, 2 * coupling() * light())
     assert_expr_equal(ctx.fluctuation_operator("q", "H").expression, 2 * coupling() * light())
-    assert_expr_equal(ctx.fluctuation_operator("q", "q").expression, 2 * coupling() * theory.field_handle("H")())
+    q_q_terms = [operator.expression for operator in ctx.fluctuation_operators_between("q", "q")]
+    assert any(bool(term == 2 * coupling() * theory.field_handle("H")()) for term in q_q_terms)
+    assert any(bool(term == theory.coupling_handle("mq")() ** 2) for term in q_q_terms)
 
 
 def test_generic_trace_templates_are_inspectable_without_evaluating_them() -> None:

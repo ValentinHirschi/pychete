@@ -112,3 +112,96 @@ Track down all VLF-model spefics in your implementations in /src. This is to be 
 ## Clarification On Partial Progress
 
 What do you mean by "done paritally"?
+
+## Generic MatchingContext And Functional Derivatives
+
+PLEASE IMPLEMENT THIS PLAN:
+
+# Generic MatchingContext And Functional Derivatives
+
+## Summary
+
+Build a model-agnostic `MatchingContext` equivalent to Matchete’s `SetSubstitutions` for `Mode -> Matching`, with enough general functional-derivative machinery to reproduce the VLF toy-model context from first principles. No VLF-specific code, field names, trace lists, or coefficients may appear in `src/pychete`.
+
+Defaults locked in:
+- Implement `Matching` mode only.
+- Use committed Matchete-derived fixtures for validation; normal pytest must not require Matchete or `wolframscript`.
+
+## Key Changes
+
+- Generalize functional derivatives to mirror Matchete’s `FluctuationOperator`:
+  - Accept `Field`, `Bar[Field]`, and internal hybrid spinor forms needed for fermionic/barred dofs.
+  - Preserve ordered open derivatives in `FuncNCM`.
+  - Apply the Matchete fermion/ghost sign rule for the second differentiated field.
+  - Support variations of `CD[field]` with respect to gauge fields through group-agnostic charge/generator insertions; U(1) must fully work for VLF.
+  - Add a `SortNCProduct`-style normalization using existing spin-chain predicates, keeping closed spin chains and open spinor-line ordering consistent.
+- Replace current free-term subtraction with a generic `kinetic_operator_lagrangian(...)` matching Matchete’s `KinOpLagrangian`:
+  - Heavy fields: subtract kinetic plus heavy mass terms used in propagators.
+  - Light fields: subtract kinetic terms with light masses set to zero, leaving light masses as X-term interactions.
+  - Gauge vectors: use the current gauge kinetic normalization so `GaugeCTerm(A)` becomes the inverse propagator coupling, e.g. `e^2` for `-F^2/(4 e^2)`.
+- Expand `MatchingContext` data from simple operators into Matchete-like substitution inventories:
+  - Field dofs by `FieldDofClass`, including complex field/bar dofs.
+  - `x_terms`: entries keyed by left/right dof, class pair, EFT order, loop-momentum count, open-CD count, and expression.
+  - `x_orders`: class-pair/order metadata equivalent to `$XOrders`.
+  - `x_order_min`: class-pair minima equivalent to `$XOrdMin`.
+  - `mass_substitutions`: heavy-field `MTerm` data equivalent to `$Msubs`.
+  - `gauge_substitutions`: light-vector `GaugeCTerm` data equivalent to `$Gsubs`.
+  - `power_traces`: generic `ListPowerTypeTraces(eft_order)` using `x_order_min` and cyclic de-duplication.
+- Keep public APIs model-agnostic:
+  - `matching_context(theory, lagrangian, eft_order=6)` returns the completed context.
+  - `functional_trace_template(...)` may consume generated `power_traces`, but trace evaluation remains `NotImplementedError`.
+  - No code in `src/pychete` may inspect model names or benchmark field/coupling names.
+
+## Matchete Reference Validation
+
+- Add a development-only Wolfram export script to generate committed fixtures from Matchete.
+- Commit the generated VLF context fixture under tests/fixtures.
+- Runtime tests compare pychete output to the committed fixture only.
+
+## Test Plan
+
+- Unit tests for functional derivatives:
+  - real scalar, complex scalar field/bar, fermion field/bar, and mixed scalar-fermion Yukawa terms.
+  - derivative terms with open `CD` ordering.
+  - fermionic second-derivative signs.
+  - variation of charged-field `CD` with respect to a U(1) gauge vector.
+  - light mass retained as an X-term after kinetic subtraction.
+- Context tests:
+  - generic scalar toy context with generated dofs, masses, X terms, X-order minima, and trace inventory.
+  - VLF context compared against committed Matchete fixture for dofs, X orders/minima, representative X-term expressions, mass/gauge substitutions, and exact power-trace inventory.
+  - assertion that `src/pychete` contains no VLF-specific implementation hooks.
+- Regression tests:
+  - existing tree-level VLF matching remains unchanged.
+  - one-loop trace evaluation still raises `NotImplementedError` until the later trace-evaluation milestone.
+
+## Assumptions
+
+- This subgoal stops at a correct generic `MatchingContext`; it does not evaluate log or power supertraces.
+- Heavy vectors, ghosts, divergence mode, dimensional reduction, evanescent traces, and counterterms remain out of this subgoal except where metadata structures need to be future-compatible.
+- Non-Abelian gauge variation should use group-agnostic symbolic generator insertions; only the U(1) behavior needed by VLF must be fully validated now.
+
+## Scaled EFT-Order Metadata Follow-Up
+
+In the class `XTermMetadata` you use a `Fraction` (from `fractions`) and then later convert it into a Symbolica expression... `fractions` is a completely separate package isn't it?
+
+Do we use it directly anywhere on the python side. Clearly we need the symbolica expression at some point.
+
+Let's do that.
+
+## Gauge X-Term Specificity Concern
+
+A much more alarming find: `_charged_fermion_gauge_xterms`: this looks very specific, rather than generic.
+
+## Test Request
+
+Run the tests again.
+
+## Symbolica License Conflict
+
+I'm getting this: `Cannot start new unlicensed Symbolica instance since there is already another one running on the machine.`
+
+I'm getting this: `Cannot start new unlicensed Symbolica instance since there is already another one running on the machine.`
+
+## Notebook Cleanup Request
+
+Clean up the VLF example in jupyter notebook to reflect the actual progress towards loop matching.
