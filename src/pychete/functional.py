@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from symbolica import Expression, Replacement
+from dataclasses import dataclass
+
+from symbolica import Expression, PatternRestriction, Replacement
 from symbolica.core import AtomType
 
 from .expr import (
@@ -59,6 +61,147 @@ def func_ncm_expr(*items: Expression) -> Expression:
     if len(flattened) == 1:
         return flattened[0]
     return s.FuncNCM(*flattened)
+
+
+@dataclass(frozen=True)
+class _HybridFermionTarget:
+    kind: str
+    field: Expression
+    underlying: Expression
+
+
+def _seq_items(expr: Expression) -> tuple[Expression, ...]:
+    if expr.get_type() is AtomType.Fn and expr.get_name() == "symbolica::arg":
+        return tuple(expr[i] for i in range(len(expr)))
+    return (expr,)
+
+
+def _is_transp(expr: Expression) -> bool:
+    return is_head(expr, s.Transp) and len(expr) == 1
+
+
+def _dirac_product_items(expr: Expression) -> tuple[Expression, ...] | None:
+    if not is_head(expr, s.DiracProduct):
+        return None
+    return tuple(expr[i] for i in range(len(expr)))
+
+
+def _hybrid_fermion_target(target: Expression) -> _HybridFermionTarget | None:
+    if not is_head(target, s.NCM) or len(target) != 2:
+        return None
+    first, second = target[0], target[1]
+    first_dirac = _dirac_product_items(first)
+    second_dirac = _dirac_product_items(second)
+
+    if first_dirac == (s.GammaCC,) and _is_transp(second) and is_barred_fermion(second[0]):
+        field = second[0][0]
+        return _HybridFermionTarget(kind="cconj", field=field, underlying=s.Bar(field))
+
+    if _is_transp(first) and is_fermion_field(first[0]) and second_dirac == (s.GammaCC,):
+        return _HybridFermionTarget(kind="bar_cconj", field=first[0], underlying=first[0])
+
+    return None
+
+
+def _transpose_ordered_factor(expr: Expression) -> Expression:
+    if is_head(expr, s.DiracProduct):
+        return s.DiracProduct(*(_transpose_ordered_factor(expr[index]) for index in range(len(expr) - 1, -1, -1)))
+    if is_head(expr, s.Gamma):
+        return s.Transp(expr)
+    if bool(expr == s.PL) or bool(expr == s.PR) or bool(expr == s.GammaCC) or bool(expr == s.Gamma5):
+        return expr
+    if _is_transp(expr):
+        return expr[0]
+    if is_fermion_field(expr) or is_barred_fermion(expr):
+        return s.Transp(expr)
+    if is_head(expr, s.NCM):
+        return ncm_expr(*(_transpose_ordered_factor(expr[index]) for index in range(len(expr) - 1, -1, -1)))
+    return expr
+
+
+def _prepend_gamma_cc_to_first_dirac(items: tuple[Expression, ...]) -> tuple[Expression, ...]:
+    out: list[Expression] = []
+    inserted = False
+    for item in items:
+        dirac_items = _dirac_product_items(item)
+        if not inserted and dirac_items is not None:
+            out.append(s.DiracProduct(s.GammaCC, *dirac_items))
+            inserted = True
+        else:
+            out.append(item)
+    if not inserted:
+        out.insert(0, s.DiracProduct(s.GammaCC))
+    return tuple(out)
+
+
+def _remove_gamma_cc_from_first_dirac(items: tuple[Expression, ...]) -> tuple[Expression, ...]:
+    out: list[Expression] = []
+    removed = False
+    for item in items:
+        dirac_items = _dirac_product_items(item)
+        if not removed and dirac_items is not None and dirac_items and bool(dirac_items[0] == s.GammaCC):
+            rest = dirac_items[1:]
+            if rest:
+                out.append(s.DiracProduct(*rest))
+            removed = True
+        else:
+            out.append(item)
+    return tuple(out)
+
+
+def _hybrid_target_variation_items(items: tuple[Expression, ...], index: int, target: _HybridFermionTarget) -> Expression:
+    if target.kind == "cconj":
+        suffix = tuple(_transpose_ordered_factor(item) for item in reversed(items[index + 1 :]))
+        prefix = tuple(_transpose_ordered_factor(item) for item in reversed(items[:index]))
+        return -ncm_expr(*(_prepend_gamma_cc_to_first_dirac(suffix + prefix)))
+
+    prefix = tuple(_transpose_ordered_factor(item) for item in reversed(items[:index]))
+    suffix = tuple(_transpose_ordered_factor(item) for item in reversed(items[index + 1 :]))
+    return ncm_expr(*(_prepend_gamma_cc_to_first_dirac(prefix + suffix)))
+
+
+def _cconj_transposed_bar_variation_items(items: tuple[Expression, ...], index: int) -> Expression:
+    return ncm_expr(*_remove_gamma_cc_from_first_dirac(items[:index] + items[index + 1 :]))
+
+
+def _partial_hybrid_functional_derivative(lagrangian: Expression, target: _HybridFermionTarget) -> Expression:
+    ncm_pat = s.NCM(s.NCMInnerWildcard)
+    func_ncm_pat = s.FuncNCM(s.NCMInnerWildcard)
+    transposed_underlying = s.Transp(target.underlying) if target.kind == "cconj" else None
+
+    def contains_target(item: Expression) -> bool:
+        if bool(item == target.underlying):
+            return True
+        if transposed_underlying is not None and bool(item == transposed_underlying):
+            return True
+        if is_head(item, s.NCM) or is_head(item, s.FuncNCM) or is_head(item, s.DiracProduct):
+            return any(contains_target(item[index]) for index in range(len(item)))
+        return False
+
+    def restriction(match: dict[Expression, Expression]) -> int:
+        return 1 if any(contains_target(item) for item in _seq_items(match.get(s.NCMInnerWildcard, Expression.num(0)))) else -1
+
+    def ordered_variation(match: dict[Expression, Expression], *, functional: bool) -> Expression:
+        items = _seq_items(match[s.NCMInnerWildcard])
+        derivative = Expression.num(0)
+        for index, item in enumerate(items):
+            if bool(item == target.underlying):
+                derivative = derivative + _hybrid_target_variation_items(items, index, target)
+            elif target.kind == "cconj" and _is_transp(item) and bool(item[0] == target.underlying):
+                derivative = derivative + _cconj_transposed_bar_variation_items(items, index)
+        builder = func_ncm_expr if functional else ncm_expr
+        return builder(*items) + s.FunctionalVariationParameter * derivative
+
+    replacements = (
+        Replacement(func_ncm_pat, lambda match: ordered_variation(match, functional=True), PatternRestriction.req_matches(restriction)),
+        Replacement(ncm_pat, lambda match: ordered_variation(match, functional=False), PatternRestriction.req_matches(restriction)),
+    )
+    varied = normalize_ncm(lagrangian.replace_multiple(replacements))
+    return _normalize_functional_expression(
+        varied.series(s.FunctionalVariationParameter, 0, 1)
+        .to_expression()
+        .coefficient(s.FunctionalVariationParameter)
+    )
 
 
 def _single_cd(index: Expression, expr: Expression) -> Expression:
@@ -187,6 +330,9 @@ def functional_derivative_operator(lagrangian: Expression, target_field: Express
     parts is represented by an ``OpenCD`` inside ``FuncNCM`` instead of being
     applied immediately to the remaining expression.
     """
+
+    if (hybrid_target := _hybrid_fermion_target(target_field)) is not None:
+        return _partial_hybrid_functional_derivative(lagrangian, hybrid_target)
 
     base, barred = _target_field_and_barred(target_field)
     derivative_sets = _field_derivative_sets(lagrangian, base[0], barred=barred)

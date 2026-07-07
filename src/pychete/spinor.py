@@ -25,11 +25,13 @@ class SpinChainKind(StrEnum):
 _FIELD_HEAD = s.Field.get_name()
 _BAR_HEAD = s.Bar.get_name()
 _CD_HEAD = s.CD.get_name()
+_TRANSP_HEAD = s.Transp.get_name()
 _DIRAC_ATOM_HEADS = frozenset(
     {
         s.DiracProduct.get_name(),
         s.Gamma.get_name(),
         s.Gamma5.get_name(),
+        s.GammaCC.get_name(),
         s.PL.get_name(),
         s.PR.get_name(),
     }
@@ -38,6 +40,7 @@ _DIRAC_MATRIX_ATOM_HEADS = frozenset(
     {
         s.Gamma.get_name(),
         s.Gamma5.get_name(),
+        s.GammaCC.get_name(),
         s.PL.get_name(),
         s.PR.get_name(),
     }
@@ -103,6 +106,8 @@ def is_commutative_spin_factor(expr: Expression) -> bool:
     if head_name == _FIELD_HEAD:
         return not bool(field_type_from_label(expr[0]) == s.Fermion)
     if head_name == _BAR_HEAD:
+        return is_commutative_spin_factor(expr[0])
+    if head_name == _TRANSP_HEAD:
         return is_commutative_spin_factor(expr[0])
     if head_name == _CD_HEAD:
         return is_commutative_spin_factor(expr[1])

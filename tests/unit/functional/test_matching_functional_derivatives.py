@@ -54,9 +54,8 @@ def test_charged_fermion_context_gets_generic_u1_vector_xterms() -> None:
     assert operator.metadata.scaled_eft_order == 5
     assert_expr_equal(
         operator.expression,
-        charge
-        * s.FuncNCM(
-            s.DiracProduct(s.Gamma(theory.dummy_index(50))),
+        -s.NCM(
+            s.DiracProduct(s.Gamma(theory.dummy_index(1))),
             fermion(),
         ),
     )

@@ -182,7 +182,7 @@ def test_open_cds_evaluate_u1_wilson_line_second_derivative() -> None:
     nu = theory.lorentz_index("nu")
 
     acted = act_with_open_cds(theory, s.FuncNCM(open_cd_expr(mu), open_cd_expr(nu), s.WilsonLine(matter.label)))
-    expected = -Expression.I * matter.definition.charge_exprs[0] * s.FieldStrength(
+    expected = -Expression.I * charge.value * s.FieldStrength(
         vector.label,
         lorentz_indices_expr(mu, nu),
         internal_indices_expr(),

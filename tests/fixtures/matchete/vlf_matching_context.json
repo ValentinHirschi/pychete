@@ -231,15 +231,11 @@
     }
   ],
   "x_term_samples": {
-    "Conj[Psi]->psi": [
-      "-pychete::Field(VLF_toy_model::field_phi,pychete::Scalar,pychete::InternalIndices(),pychete::DerivativeIndices())*pychete::Bar(pychete::Coupling(VLF_toy_model::coupling_y,pychete::InternalIndices(),0))*pychete::DiracProduct(pychete::PL)"
-    ],
+    "Conj[Psi]->psi": [],
     "Psi->A": [
-      "pychete::FuncNCM(pychete::DiracProduct(pychete::Gamma(pychete::Index(pychete::dummy_index(50),pychete::Lorentz))),pychete::Field(VLF_toy_model::field_Psi,pychete::Fermion,pychete::InternalIndices(),pychete::DerivativeIndices()))*VLF_toy_model::group_U1e(1)"
+      "-pychete::NCM(pychete::DiracProduct(pychete::Gamma(pychete::Index(pychete::dummy_index(1),pychete::Lorentz))),pychete::Field(VLF_toy_model::field_Psi,pychete::Fermion,pychete::InternalIndices(),pychete::DerivativeIndices()))"
     ],
-    "Psi->Conj[psi]": [
-      "pychete::Field(VLF_toy_model::field_phi,pychete::Scalar,pychete::InternalIndices(),pychete::DerivativeIndices())*pychete::DiracProduct(pychete::PR)*pychete::Coupling(VLF_toy_model::coupling_y,pychete::InternalIndices(),0)"
-    ],
+    "Psi->Conj[psi]": [],
     "phi->phi": [
       "pychete::Coupling(VLF_toy_model::coupling_m,pychete::InternalIndices(),1)^2"
     ]

@@ -205,3 +205,19 @@ I'm getting this: `Cannot start new unlicensed Symbolica instance since there is
 ## Notebook Cleanup Request
 
 Clean up the VLF example in jupyter notebook to reflect the actual progress towards loop matching.
+
+## Full VLF Xsubs Validation Goal
+
+Implement full VLF fluctuation-operator validation against Matchete's split `$Xsubs` reference.
+
+The goal is to add a committed raw Matchete fixture for every nonzero VLF `$Xsubs` fluctuation operator, build a test-only translator from that raw Matchete output into pychete expressions, and fix only generic pychete matching-context/functional-derivative machinery until the full pychete `MatchingContext.fluctuation_operators` inventory matches Matchete 1:1 by key and expression.
+
+Success criteria:
+- A development Wolfram exporter regenerates `tests/fixtures/matchete/vlf_xsubs_raw.json` from Matchete and aborts if `$Xsubs` is empty or undecodable.
+- Runtime pytest does not call Matchete or `wolframscript`; it only reads the committed raw fixture.
+- Tests compare the full nonzero fluctuation inventory by `(left_dof, right_dof, scaled_eft_order, loop_momenta, open_cds)`.
+- Tests assert exact equality of translated Matchete expressions and pychete expressions after deterministic normalization.
+- Any needed fixes are generic: no VLF-specific field names, coefficients, trace lists, or model hooks in `src/pychete`.
+- Existing context tests, tree-level VLF matching, and the `NotImplementedError` boundary for one-loop trace evaluation remain intact.
+- Final verification passes with:
+  `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`

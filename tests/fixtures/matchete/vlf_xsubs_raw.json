@@ -1,0 +1,396 @@
+{
+	"source":"Matchete PackageScope $Xsubs after SetCurrentLagrangian[LoadModel[\"VLF_toy_model\"], 1, 6, Mode -> Matching]",
+	"model":"VLF_toy_model",
+	"eft_order":6,
+	"field_dofs":[
+		{
+			"class":"Matchete`PackageScope`hScalar",
+			"dofs":[]
+		},
+		{
+			"class":"Matchete`PackageScope`lScalar",
+			"dofs":[
+				"ϕ"
+			]
+		},
+		{
+			"class":"Matchete`PackageScope`hFermion",
+			"dofs":[
+				"Ψ",
+				"Matchete`PackageScope`Conj[Ψ]"
+			]
+		},
+		{
+			"class":"Matchete`PackageScope`lFermion",
+			"dofs":[
+				"ψ",
+				"Matchete`PackageScope`Conj[ψ]"
+			]
+		},
+		{
+			"class":"Matchete`PackageScope`hVector",
+			"dofs":[]
+		},
+		{
+			"class":"Matchete`PackageScope`lVector",
+			"dofs":[
+				"A"
+			]
+		},
+		{
+			"class":"Matchete`PackageScope`hGhost",
+			"dofs":[]
+		},
+		{
+			"class":"Matchete`PackageScope`lGhost",
+			"dofs":[]
+		},
+		{
+			"class":"Matchete`PackageScope`hAntiGhost",
+			"dofs":[]
+		},
+		{
+			"class":"Matchete`PackageScope`lAntiGhost",
+			"dofs":[]
+		}
+	],
+	"xsubs_count":21,
+	"xsubs":[
+		{
+			"position":1,
+			"left":"ϕ",
+			"right":"ϕ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"2",
+			"scaled_eft_order":4,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{ϕ, ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 2, 0, 0]",
+			"rhs":"Coupling[m, {}, 1]^2",
+			"rule":"Matchete`PackageScope`Xterm[{ϕ, ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 2, 0, 0] :> RelabelIndices[Coupling[m, {}, 1]^2, Unique -> True]"
+		},
+		{
+			"position":2,
+			"left":"ϕ",
+			"right":"Ψ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"3\/2",
+			"scaled_eft_order":3,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{ϕ, Ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0]",
+			"rhs":"Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[NCM[Bar[Field[ψ, Fermion, {}, {}]], DiracProduct[Proj[1]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{ϕ, Ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0] :> RelabelIndices[Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[NCM[Bar[Field[ψ, Fermion, {}, {}]], DiracProduct[Proj[1]]]], Unique -> True]"
+		},
+		{
+			"position":3,
+			"left":"ϕ",
+			"right":"Matchete`PackageScope`Conj[Ψ]",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"3\/2",
+			"scaled_eft_order":3,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{ϕ, Matchete`PackageScope`Conj[Ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0]",
+			"rhs":"Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[NCM[Transp[Field[ψ, Fermion, {}, {}]], DiracProduct[GammaCC, Proj[-1]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{ϕ, Matchete`PackageScope`Conj[Ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0] :> RelabelIndices[Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[NCM[Transp[Field[ψ, Fermion, {}, {}]], DiracProduct[GammaCC, Proj[-1]]]], Unique -> True]"
+		},
+		{
+			"position":4,
+			"left":"ϕ",
+			"right":"ψ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"5\/2",
+			"scaled_eft_order":5,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{ϕ, ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0]",
+			"rhs":"Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[NCM[Bar[Field[Ψ, Fermion, {}, {}]], DiracProduct[Proj[-1]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{ϕ, ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0] :> RelabelIndices[Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[NCM[Bar[Field[Ψ, Fermion, {}, {}]], DiracProduct[Proj[-1]]]], Unique -> True]"
+		},
+		{
+			"position":5,
+			"left":"ϕ",
+			"right":"Matchete`PackageScope`Conj[ψ]",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"5\/2",
+			"scaled_eft_order":5,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{ϕ, Matchete`PackageScope`Conj[ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0]",
+			"rhs":"Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[NCM[Transp[Field[Ψ, Fermion, {}, {}]], DiracProduct[GammaCC, Proj[1]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{ϕ, Matchete`PackageScope`Conj[ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0] :> RelabelIndices[Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[NCM[Transp[Field[Ψ, Fermion, {}, {}]], DiracProduct[GammaCC, Proj[1]]]], Unique -> True]"
+		},
+		{
+			"position":6,
+			"left":"Ψ",
+			"right":"ϕ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"3\/2",
+			"scaled_eft_order":3,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{Ψ, ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0]",
+			"rhs":"Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[NCM[DiracProduct[Proj[-1]], Field[ψ, Fermion, {}, {}]]]",
+			"rule":"Matchete`PackageScope`Xterm[{Ψ, ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0] :> RelabelIndices[Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[NCM[DiracProduct[Proj[-1]], Field[ψ, Fermion, {}, {}]]], Unique -> True]"
+		},
+		{
+			"position":7,
+			"left":"Matchete`PackageScope`Conj[Ψ]",
+			"right":"ϕ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"3\/2",
+			"scaled_eft_order":3,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[Ψ], ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0]",
+			"rhs":"Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[NCM[DiracProduct[GammaCC, Proj[1]], Transp[Bar[Field[ψ, Fermion, {}, {}]]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[Ψ], ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0] :> RelabelIndices[Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[NCM[DiracProduct[GammaCC, Proj[1]], Transp[Bar[Field[ψ, Fermion, {}, {}]]]]], Unique -> True]"
+		},
+		{
+			"position":8,
+			"left":"Ψ",
+			"right":"ψ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"1",
+			"scaled_eft_order":2,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{Ψ, ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 1, 0, 0]",
+			"rhs":"Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[Field[ϕ, Scalar, {}, {}], NCM[DiracProduct[Proj[-1]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{Ψ, ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 1, 0, 0] :> RelabelIndices[Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[Field[ϕ, Scalar, {}, {}], NCM[DiracProduct[Proj[-1]]]], Unique -> True]"
+		},
+		{
+			"position":9,
+			"left":"Matchete`PackageScope`Conj[Ψ]",
+			"right":"Matchete`PackageScope`Conj[ψ]",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"1",
+			"scaled_eft_order":2,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[Ψ], Matchete`PackageScope`Conj[ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 1, 0, 0]",
+			"rhs":"Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[Field[ϕ, Scalar, {}, {}], NCM[DiracProduct[Proj[1]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[Ψ], Matchete`PackageScope`Conj[ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 1, 0, 0] :> RelabelIndices[Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[Field[ϕ, Scalar, {}, {}], NCM[DiracProduct[Proj[1]]]], Unique -> True]"
+		},
+		{
+			"position":10,
+			"left":"Ψ",
+			"right":"A",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"5\/2",
+			"scaled_eft_order":5,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{Ψ, A}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0]",
+			"rhs":"-NCM[DiracProduct[GammaM[Index[Matchete`Matching`PackagePrivate`j$4141_, Lorentz]]], Field[Ψ, Fermion, {}, {}]]",
+			"rule":"Matchete`PackageScope`Xterm[{Ψ, A}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0] :> RelabelIndices[-NCM[DiracProduct[GammaM[Index[Matchete`Matching`PackagePrivate`j$4141, Lorentz]]], Field[Ψ, Fermion, {}, {}]], Unique -> True]"
+		},
+		{
+			"position":11,
+			"left":"Matchete`PackageScope`Conj[Ψ]",
+			"right":"A",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"5\/2",
+			"scaled_eft_order":5,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[Ψ], A}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0]",
+			"rhs":"-NCM[DiracProduct[GammaCC, Transp[GammaM[Index[Matchete`Matching`PackagePrivate`j$4141_, Lorentz]]]], Transp[Bar[Field[Ψ, Fermion, {}, {}]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[Ψ], A}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0] :> RelabelIndices[-NCM[DiracProduct[GammaCC, Transp[GammaM[Index[Matchete`Matching`PackagePrivate`j$4141, Lorentz]]]], Transp[Bar[Field[Ψ, Fermion, {}, {}]]]], Unique -> True]"
+		},
+		{
+			"position":12,
+			"left":"ψ",
+			"right":"ϕ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"5\/2",
+			"scaled_eft_order":5,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{ψ, ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0]",
+			"rhs":"Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[NCM[DiracProduct[Proj[1]], Field[Ψ, Fermion, {}, {}]]]",
+			"rule":"Matchete`PackageScope`Xterm[{ψ, ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0] :> RelabelIndices[Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[NCM[DiracProduct[Proj[1]], Field[Ψ, Fermion, {}, {}]]], Unique -> True]"
+		},
+		{
+			"position":13,
+			"left":"Matchete`PackageScope`Conj[ψ]",
+			"right":"ϕ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"5\/2",
+			"scaled_eft_order":5,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[ψ], ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0]",
+			"rhs":"Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[NCM[DiracProduct[GammaCC, Proj[-1]], Transp[Bar[Field[Ψ, Fermion, {}, {}]]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[ψ], ϕ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0] :> RelabelIndices[Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[NCM[DiracProduct[GammaCC, Proj[-1]], Transp[Bar[Field[Ψ, Fermion, {}, {}]]]]], Unique -> True]"
+		},
+		{
+			"position":14,
+			"left":"ψ",
+			"right":"Ψ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"1",
+			"scaled_eft_order":2,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{ψ, Ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 1, 0, 0]",
+			"rhs":"Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[Field[ϕ, Scalar, {}, {}], NCM[DiracProduct[Proj[1]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{ψ, Ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 1, 0, 0] :> RelabelIndices[Coupling[y, {}, 0]*Matchete`PackageScope`FuncNCM[Field[ϕ, Scalar, {}, {}], NCM[DiracProduct[Proj[1]]]], Unique -> True]"
+		},
+		{
+			"position":15,
+			"left":"Matchete`PackageScope`Conj[ψ]",
+			"right":"Matchete`PackageScope`Conj[Ψ]",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"1",
+			"scaled_eft_order":2,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[ψ], Matchete`PackageScope`Conj[Ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 1, 0, 0]",
+			"rhs":"Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[Field[ϕ, Scalar, {}, {}], NCM[DiracProduct[Proj[-1]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[ψ], Matchete`PackageScope`Conj[Ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 1, 0, 0] :> RelabelIndices[Bar[Coupling[y, {}, 0]]*Matchete`PackageScope`FuncNCM[Field[ϕ, Scalar, {}, {}], NCM[DiracProduct[Proj[-1]]]], Unique -> True]"
+		},
+		{
+			"position":16,
+			"left":"ψ",
+			"right":"A",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"3\/2",
+			"scaled_eft_order":3,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{ψ, A}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0]",
+			"rhs":"-NCM[DiracProduct[GammaM[Index[Matchete`Matching`PackagePrivate`j$4141_, Lorentz]]], Field[ψ, Fermion, {}, {}]]",
+			"rule":"Matchete`PackageScope`Xterm[{ψ, A}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0] :> RelabelIndices[-NCM[DiracProduct[GammaM[Index[Matchete`Matching`PackagePrivate`j$4141, Lorentz]]], Field[ψ, Fermion, {}, {}]], Unique -> True]"
+		},
+		{
+			"position":17,
+			"left":"Matchete`PackageScope`Conj[ψ]",
+			"right":"A",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"3\/2",
+			"scaled_eft_order":3,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[ψ], A}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0]",
+			"rhs":"-NCM[DiracProduct[GammaCC, Transp[GammaM[Index[Matchete`Matching`PackagePrivate`j$4141_, Lorentz]]]], Transp[Bar[Field[ψ, Fermion, {}, {}]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{Matchete`PackageScope`Conj[ψ], A}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0] :> RelabelIndices[-NCM[DiracProduct[GammaCC, Transp[GammaM[Index[Matchete`Matching`PackagePrivate`j$4141, Lorentz]]]], Transp[Bar[Field[ψ, Fermion, {}, {}]]]], Unique -> True]"
+		},
+		{
+			"position":18,
+			"left":"A",
+			"right":"Ψ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"5\/2",
+			"scaled_eft_order":5,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{A, Ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0]",
+			"rhs":"-Matchete`PackageScope`FuncNCM[NCM[Bar[Field[Ψ, Fermion, {}, {}]], DiracProduct[GammaM[Index[Matchete`Matching`PackagePrivate`i$4141_, Lorentz]]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{A, Ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0] :> RelabelIndices[-Matchete`PackageScope`FuncNCM[NCM[Bar[Field[Ψ, Fermion, {}, {}]], DiracProduct[GammaM[Index[Matchete`Matching`PackagePrivate`i$4141, Lorentz]]]]], Unique -> True]"
+		},
+		{
+			"position":19,
+			"left":"A",
+			"right":"Matchete`PackageScope`Conj[Ψ]",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"5\/2",
+			"scaled_eft_order":5,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{A, Matchete`PackageScope`Conj[Ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0]",
+			"rhs":"NCM[Transp[Field[Ψ, Fermion, {}, {}]], DiracProduct[GammaCC, GammaM[Index[Matchete`Matching`PackagePrivate`i$4141_, Lorentz]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{A, Matchete`PackageScope`Conj[Ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 5\/2, 0, 0] :> RelabelIndices[NCM[Transp[Field[Ψ, Fermion, {}, {}]], DiracProduct[GammaCC, GammaM[Index[Matchete`Matching`PackagePrivate`i$4141, Lorentz]]]], Unique -> True]"
+		},
+		{
+			"position":20,
+			"left":"A",
+			"right":"ψ",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"3\/2",
+			"scaled_eft_order":3,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{A, ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0]",
+			"rhs":"-Matchete`PackageScope`FuncNCM[NCM[Bar[Field[ψ, Fermion, {}, {}]], DiracProduct[GammaM[Index[Matchete`Matching`PackagePrivate`i$4141_, Lorentz]]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{A, ψ}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0] :> RelabelIndices[-Matchete`PackageScope`FuncNCM[NCM[Bar[Field[ψ, Fermion, {}, {}]], DiracProduct[GammaM[Index[Matchete`Matching`PackagePrivate`i$4141, Lorentz]]]]], Unique -> True]"
+		},
+		{
+			"position":21,
+			"left":"A",
+			"right":"Matchete`PackageScope`Conj[ψ]",
+			"index_patterns":[
+				"Matchete`Matching`PackagePrivate`i$4141_",
+				"Matchete`Matching`PackagePrivate`j$4141_"
+			],
+			"eft_order":"3\/2",
+			"scaled_eft_order":3,
+			"loop_momenta":0,
+			"open_cds":0,
+			"lhs":"Matchete`PackageScope`Xterm[{A, Matchete`PackageScope`Conj[ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0]",
+			"rhs":"NCM[Transp[Field[ψ, Fermion, {}, {}]], DiracProduct[GammaCC, GammaM[Index[Matchete`Matching`PackagePrivate`i$4141_, Lorentz]]]]",
+			"rule":"Matchete`PackageScope`Xterm[{A, Matchete`PackageScope`Conj[ψ]}, {Matchete`Matching`PackagePrivate`i$4141_, Matchete`Matching`PackagePrivate`j$4141_}, 3\/2, 0, 0] :> RelabelIndices[NCM[Transp[Field[ψ, Fermion, {}, {}]], DiracProduct[GammaCC, GammaM[Index[Matchete`Matching`PackagePrivate`i$4141, Lorentz]]]], Unique -> True]"
+		}
+	]
+}

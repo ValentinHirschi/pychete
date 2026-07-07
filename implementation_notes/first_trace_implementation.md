@@ -262,3 +262,33 @@
 - Changed the trace-template example to select the generated `hFermion-lScalar` trace from the context inventory, show its class-level template, preview its instantiated template, and then demonstrate the public one-loop `NotImplementedError` boundary.
 - Validated notebook JSON and Python syntax for all code cells with:
   `source "$HOME/.bashrc" && dependencies/.venv/bin/python - <<'PY' ... ast.parse(...) ... PY`
+
+## Full VLF Xsubs Fixture Validation
+
+- Added the development-only Wolfram exporter `mathematica/export_vlf_xsubs.wls`.
+  - It loads Matchete with `LoadModel["VLF_toy_model"]`.
+  - It runs package-scope `SetCurrentLagrangian[..., 1, 6, Verbose -> False]`.
+  - It exports raw split `$Xsubs` entries to `tests/fixtures/matchete/vlf_xsubs_raw.json`.
+  - It aborts if the `$Xsubs` inventory is empty or an entry does not decode as an `Xterm` rule.
+- Generated and committed the raw VLF `$Xsubs` fixture with 21 nonzero entries.
+- Added `tests/integration/matching/test_vlf_xsubs_fixture.py`:
+  - pytest reads only the committed JSON fixture;
+  - it does not call Matchete or `wolframscript`;
+  - it translates raw Matchete `InputForm` into pychete expressions in test code;
+  - it groups both Matchete and pychete inventories by `(left_dof, right_dof, scaled_eft_order, loop_momenta, open_cds)`;
+  - it asserts exact key equality and exact canonical expression equality after deterministic normalization.
+- Made generic source fixes required by the full raw fixture:
+  - `GammaCC` is now treated as a Dirac-space atom in spinor-chain normalization.
+  - `Transp[field]` and `Transp[Bar[field]]` are treated as noncommutative spinor factors.
+  - EFT counting now assigns transposed fields the underlying field dimension.
+  - Functional derivatives accept Matchete-compatible hybrid charge-conjugate fermion targets.
+  - MatchingContext second variations now use Matchete-style left/right fluctuation variables: `Bar[f1]` on the left and `f2` on the right, with hybrid charge-conjugate forms for fermionic `Conj[...]` dofs.
+  - Fermion-fermion fluctuation pairs receive the Matchete-compatible Grassmann sign.
+  - U(1) charge wrappers are reduced to scalar charge values in gauge X terms and Wilson-line derivatives.
+  - The charged-fermion/vector X-term supplement now emits Matchete-compatible hybrid structures and left/right vector dummy-index slots.
+- Regenerated `tests/fixtures/matchete/vlf_matching_context.json` so its representative X-term samples agree with the new full `$Xsubs` validation.
+- Verified no VLF implementation hooks in source with:
+  `rg -n "VLF_toy_model|_vlf|required_fields|required_couplings|hFermion-lScalar-lScalar|vlf" src/pychete || true`
+- Verified with:
+  `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
+- Current result after full VLF `$Xsubs` validation: 124 passed, 1 skipped.

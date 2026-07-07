@@ -477,16 +477,54 @@ def _expand_open_cds_to_momentum_space(expr: Expression) -> Expression:
 
 
 def _fluctuation_sign_for_second_field(right: FieldDegreeOfFreedom) -> int:
-    if right.field_class in {
+    if _is_fermionic_or_ghost_class(right.field_class):
+        return -1
+    return 1
+
+
+def _is_fermionic_or_ghost_class(field_class: FieldDofClass) -> bool:
+    return field_class in {
         FieldDofClass.H_FERMION,
         FieldDofClass.L_FERMION,
         FieldDofClass.H_GHOST,
         FieldDofClass.L_GHOST,
         FieldDofClass.H_ANTIGHOST,
         FieldDofClass.L_ANTIGHOST,
-    }:
+    }
+
+
+def _fluctuation_pair_sign(left: FieldDegreeOfFreedom, right: FieldDegreeOfFreedom) -> int:
+    if _is_fermionic_or_ghost_class(left.field_class) and _is_fermionic_or_ghost_class(right.field_class):
         return -1
     return 1
+
+
+def _fermion_cconj_expr(field_expr: Expression) -> Expression:
+    return ncm_expr(s.DiracProduct(s.GammaCC), s.Transp(s.Bar(field_expr)))
+
+
+def _fermion_bar_cconj_expr(field_expr: Expression) -> Expression:
+    return ncm_expr(s.Transp(field_expr), s.DiracProduct(s.GammaCC))
+
+
+def _right_fluctuation_target(dof: FieldDegreeOfFreedom) -> Expression:
+    field_expr = dof.field.expr()
+    if dof.conjugate and bool(dof.field.type_expr == s.Fermion):
+        return _fermion_cconj_expr(field_expr)
+    if dof.conjugate:
+        return s.Bar(field_expr)
+    return field_expr
+
+
+def _left_fluctuation_target(dof: FieldDegreeOfFreedom) -> Expression:
+    field_expr = dof.field.expr()
+    if dof.conjugate and bool(dof.field.type_expr == s.Fermion):
+        return _fermion_bar_cconj_expr(field_expr)
+    if dof.conjugate:
+        return field_expr
+    if bool(dof.field.type_expr == s.Fermion):
+        return s.Bar(field_expr)
+    return s.Bar(field_expr) if not dof.field.is_self_conjugate else field_expr
 
 
 def _split_fluctuation_terms(
@@ -518,8 +556,14 @@ def _charge_for_group(theory: Theory, field: FieldDefinition, group_name: str) -
     group_symbol = theory.symbol(group_name, role=SymbolRole.GROUP)
     for charge in field.charge_exprs:
         if is_head(charge, group_symbol):
-            return charge
+            return _charge_value(charge)
     return None
+
+
+def _charge_value(charge: Expression) -> Expression:
+    if charge.get_type() is AtomType.Fn and len(charge) == 1:
+        return charge[0]
+    return charge
 
 
 def _charged_fermion_gauge_xterms(
@@ -528,15 +572,23 @@ def _charged_fermion_gauge_xterms(
     vector: FieldDegreeOfFreedom,
     charge: Expression,
 ) -> tuple[FluctuationOperator, ...]:
-    mu = theory.dummy_index(50)
-    gamma = s.DiracProduct(s.Gamma(mu))
+    left_mu = theory.dummy_index(0)
+    right_mu = theory.dummy_index(1)
+    left_gamma = s.Gamma(left_mu)
+    right_gamma = s.Gamma(right_mu)
     field = matter.field.expr()
     if matter.conjugate:
-        matter_to_vector = -charge * func_ncm_expr(s.Bar(field), gamma)
-        vector_to_matter = charge * func_ncm_expr(gamma, field)
+        matter_to_vector = -charge * ncm_expr(
+            s.DiracProduct(s.GammaCC, s.Transp(right_gamma)),
+            s.Transp(s.Bar(field)),
+        )
+        vector_to_matter = charge * ncm_expr(
+            s.Transp(field),
+            s.DiracProduct(s.GammaCC, left_gamma),
+        )
     else:
-        matter_to_vector = charge * func_ncm_expr(gamma, field)
-        vector_to_matter = -charge * func_ncm_expr(s.Bar(field), gamma)
+        matter_to_vector = -charge * ncm_expr(s.DiracProduct(right_gamma), field)
+        vector_to_matter = -charge * ncm_expr(s.Bar(field), s.DiracProduct(left_gamma))
     return (
         FluctuationOperator(
             left=matter,
@@ -610,7 +662,15 @@ def _generic_fluctuation_operators(theory: Theory, lagrangian: Expression, dofs:
     for left in dofs:
         for right in dofs:
             sign = _fluctuation_sign_for_second_field(right)
-            expression = (-sign * second_functional_derivative_operator(interaction_lagrangian, left.expr(), right.expr())).expand()
+            expression = (
+                -sign
+                * second_functional_derivative_operator(
+                    interaction_lagrangian,
+                    _left_fluctuation_target(left),
+                    _right_fluctuation_target(right),
+                )
+            ).expand()
+            expression = (_fluctuation_pair_sign(left, right) * expression).expand()
             expression = _expand_open_cds_to_momentum_space(expression)
             if is_zero(expression):
                 continue
@@ -780,7 +840,7 @@ def wilson_line_derivative(theory: Theory, field: FieldDefinition, derivatives: 
         gauge_field = next(iter(theory.groups.values()))["field"] if theory.groups else None
         if isinstance(gauge_field, str) and gauge_field in theory.fields:
             label = theory.fields[gauge_field].label
-            return -Expression.I * field.charge_exprs[0] * s.FieldStrength(label, lorentz_indices_expr(mu, nu), internal_indices_expr(), derivative_indices_expr()) / 2
+            return -Expression.I * _charge_value(field.charge_exprs[0]) * s.FieldStrength(label, lorentz_indices_expr(mu, nu), internal_indices_expr(), derivative_indices_expr()) / 2
     return s.WilsonTerm(field.label, lorentz_indices_expr(*derivatives))
 
 
