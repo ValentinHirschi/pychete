@@ -196,12 +196,6 @@ A much more alarming find: `_charged_fermion_gauge_xterms`: this looks very spec
 
 Run the tests again.
 
-## Symbolica License Conflict
-
-I'm getting this: `Cannot start new unlicensed Symbolica instance since there is already another one running on the machine.`
-
-I'm getting this: `Cannot start new unlicensed Symbolica instance since there is already another one running on the machine.`
-
 ## Notebook Cleanup Request
 
 Clean up the VLF example in jupyter notebook to reflect the actual progress towards loop matching.
@@ -221,3 +215,9 @@ Success criteria:
 - Existing context tests, tree-level VLF matching, and the `NotImplementedError` boundary for one-loop trace evaluation remain intact.
 - Final verification passes with:
   `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
+
+## Gauge X-Term Architecture Correction
+
+Why do we still have a `_charged_fermion_gauge_xterms` in `one_loop.py`? This doesn't sound generic at all
+
+That sounds reasonable. Get cracking with the correct implementation path.

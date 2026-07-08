@@ -77,6 +77,7 @@ class SymbolStore:
         "FieldStrength",
         "Bar",
         "CD",
+        "BackgroundCD",
         "Delta",
         "Metric",
         "LCTensor",
@@ -93,6 +94,7 @@ class SymbolStore:
         "XTerm",
         "MTerm",
         "GaugeCTerm",
+        "GaugeGenerator",
         "PowerTypeSTr",
         "LogTypeSTr",
         "Transp",
@@ -234,6 +236,10 @@ class SymbolStore:
         return self.head("CD")
 
     @cached_property
+    def BackgroundCD(self) -> Expression:
+        return self.head("BackgroundCD")
+
+    @cached_property
     def Delta(self) -> Expression:
         return self.head("Delta", is_scalar=True)
 
@@ -296,6 +302,10 @@ class SymbolStore:
     @cached_property
     def GaugeCTerm(self) -> Expression:
         return self.head("GaugeCTerm", is_scalar=True)
+
+    @cached_property
+    def GaugeGenerator(self) -> Expression:
+        return self.head("GaugeGenerator", is_scalar=True)
 
     @cached_property
     def PowerTypeSTr(self) -> Expression:

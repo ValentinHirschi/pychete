@@ -90,6 +90,9 @@ def test_src_contains_no_vlf_specific_one_loop_hooks() -> None:
     forbidden = (
         "VLF_toy_model",
         "_vlf",
+        "_charged_fermion_gauge_xterms",
+        "_charged_scalar_gauge_xterms",
+        "_gauge_connection_fluctuation_operators",
         "required_fields",
         "required_couplings",
         "hFermion-lScalar-lScalar",

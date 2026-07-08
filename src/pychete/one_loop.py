@@ -507,8 +507,14 @@ def _fermion_bar_cconj_expr(field_expr: Expression) -> Expression:
     return ncm_expr(s.Transp(field_expr), s.DiracProduct(s.GammaCC))
 
 
+def _vector_fluctuation_target(dof: FieldDegreeOfFreedom, slot: int) -> Expression:
+    return dof.field.expr(s.Index(s.dummy_index(slot), s.Lorentz))
+
+
 def _right_fluctuation_target(dof: FieldDegreeOfFreedom) -> Expression:
     field_expr = dof.field.expr()
+    if dof.field_class in {FieldDofClass.H_VECTOR, FieldDofClass.L_VECTOR}:
+        return _vector_fluctuation_target(dof, 1)
     if dof.conjugate and bool(dof.field.type_expr == s.Fermion):
         return _fermion_cconj_expr(field_expr)
     if dof.conjugate:
@@ -518,6 +524,8 @@ def _right_fluctuation_target(dof: FieldDegreeOfFreedom) -> Expression:
 
 def _left_fluctuation_target(dof: FieldDegreeOfFreedom) -> Expression:
     field_expr = dof.field.expr()
+    if dof.field_class in {FieldDofClass.H_VECTOR, FieldDofClass.L_VECTOR}:
+        return _vector_fluctuation_target(dof, 0)
     if dof.conjugate and bool(dof.field.type_expr == s.Fermion):
         return _fermion_bar_cconj_expr(field_expr)
     if dof.conjugate:
@@ -548,111 +556,10 @@ def _split_fluctuation_terms(
     return tuple(operators)
 
 
-def _dof_by_field(dofs: tuple[FieldDegreeOfFreedom, ...]) -> dict[tuple[str, bool], FieldDegreeOfFreedom]:
-    return {(dof.field.name, dof.conjugate): dof for dof in dofs}
-
-
-def _charge_for_group(theory: Theory, field: FieldDefinition, group_name: str) -> Expression | None:
-    group_symbol = theory.symbol(group_name, role=SymbolRole.GROUP)
-    for charge in field.charge_exprs:
-        if is_head(charge, group_symbol):
-            return _charge_value(charge)
-    return None
-
-
 def _charge_value(charge: Expression) -> Expression:
     if charge.get_type() is AtomType.Fn and len(charge) == 1:
         return charge[0]
     return charge
-
-
-def _charged_fermion_gauge_xterms(
-    theory: Theory,
-    matter: FieldDegreeOfFreedom,
-    vector: FieldDegreeOfFreedom,
-    charge: Expression,
-) -> tuple[FluctuationOperator, ...]:
-    left_mu = theory.dummy_index(0)
-    right_mu = theory.dummy_index(1)
-    left_gamma = s.Gamma(left_mu)
-    right_gamma = s.Gamma(right_mu)
-    field = matter.field.expr()
-    if matter.conjugate:
-        matter_to_vector = -charge * ncm_expr(
-            s.DiracProduct(s.GammaCC, s.Transp(right_gamma)),
-            s.Transp(s.Bar(field)),
-        )
-        vector_to_matter = charge * ncm_expr(
-            s.Transp(field),
-            s.DiracProduct(s.GammaCC, left_gamma),
-        )
-    else:
-        matter_to_vector = -charge * ncm_expr(s.DiracProduct(right_gamma), field)
-        vector_to_matter = -charge * ncm_expr(s.Bar(field), s.DiracProduct(left_gamma))
-    return (
-        FluctuationOperator(
-            left=matter,
-            right=vector,
-            expression=matter_to_vector,
-            metadata=_operator_metadata(matter_to_vector, theory),
-        ),
-        FluctuationOperator(
-            left=vector,
-            right=matter,
-            expression=vector_to_matter,
-            metadata=_operator_metadata(vector_to_matter, theory),
-        ),
-    )
-
-
-def _charged_scalar_gauge_xterms(
-    theory: Theory,
-    matter: FieldDegreeOfFreedom,
-    vector: FieldDegreeOfFreedom,
-    charge: Expression,
-) -> tuple[FluctuationOperator, ...]:
-    mu = theory.dummy_index(50)
-    derivative = matter.field.expr(derivatives=[mu])
-    if matter.conjugate:
-        matter_to_vector = Expression.I * charge * s.Bar(derivative)
-        vector_to_matter = -Expression.I * charge * derivative
-    else:
-        matter_to_vector = -Expression.I * charge * derivative
-        vector_to_matter = Expression.I * charge * s.Bar(derivative)
-    return (
-        FluctuationOperator(
-            left=matter,
-            right=vector,
-            expression=matter_to_vector,
-            metadata=_operator_metadata(matter_to_vector, theory),
-        ),
-        FluctuationOperator(
-            left=vector,
-            right=matter,
-            expression=vector_to_matter,
-            metadata=_operator_metadata(vector_to_matter, theory),
-        ),
-    )
-
-
-def _gauge_connection_fluctuation_operators(theory: Theory, dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[FluctuationOperator, ...]:
-    by_field = _dof_by_field(dofs)
-    operators: list[FluctuationOperator] = []
-    for group_name, group in theory.groups.items():
-        vector = by_field.get((str(group["field"]), False))
-        if vector is None:
-            continue
-        for matter in dofs:
-            if matter.field_class in {FieldDofClass.H_VECTOR, FieldDofClass.L_VECTOR}:
-                continue
-            charge = _charge_for_group(theory, matter.field, group_name)
-            if charge is None:
-                continue
-            if bool(matter.field.type_expr == s.Fermion):
-                operators.extend(_charged_fermion_gauge_xterms(theory, matter, vector, charge))
-            elif bool(matter.field.type_expr == s.Scalar) and not matter.field.is_self_conjugate:
-                operators.extend(_charged_scalar_gauge_xterms(theory, matter, vector, charge))
-    return tuple(operators)
 
 
 def _generic_fluctuation_operators(theory: Theory, lagrangian: Expression, dofs: tuple[FieldDegreeOfFreedom, ...]) -> tuple[FluctuationOperator, ...]:
@@ -668,6 +575,7 @@ def _generic_fluctuation_operators(theory: Theory, lagrangian: Expression, dofs:
                     interaction_lagrangian,
                     _left_fluctuation_target(left),
                     _right_fluctuation_target(right),
+                    theory=theory,
                 )
             ).expand()
             expression = (_fluctuation_pair_sign(left, right) * expression).expand()
@@ -675,7 +583,6 @@ def _generic_fluctuation_operators(theory: Theory, lagrangian: Expression, dofs:
             if is_zero(expression):
                 continue
             operators.extend(_split_fluctuation_terms(theory, left, right, expression))
-    operators.extend(_gauge_connection_fluctuation_operators(theory, dofs))
     return tuple(operators)
 
 

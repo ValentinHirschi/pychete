@@ -25,6 +25,7 @@ class SpinChainKind(StrEnum):
 _FIELD_HEAD = s.Field.get_name()
 _BAR_HEAD = s.Bar.get_name()
 _CD_HEAD = s.CD.get_name()
+_BACKGROUND_CD_HEAD = s.BackgroundCD.get_name()
 _TRANSP_HEAD = s.Transp.get_name()
 _DIRAC_ATOM_HEADS = frozenset(
     {
@@ -110,6 +111,8 @@ def is_commutative_spin_factor(expr: Expression) -> bool:
     if head_name == _TRANSP_HEAD:
         return is_commutative_spin_factor(expr[0])
     if head_name == _CD_HEAD:
+        return is_commutative_spin_factor(expr[1])
+    if head_name == _BACKGROUND_CD_HEAD:
         return is_commutative_spin_factor(expr[1])
     return True
 

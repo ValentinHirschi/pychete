@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from symbolica import Expression
+
 from pychete import FieldMassKind, FieldDofClass, Theory, matching_context, s
 from pychete.functional import functional_derivative_operator, kinetic_operator_lagrangian, open_cd_expr, second_functional_derivative_operator
 
@@ -34,9 +36,14 @@ def test_kinetic_operator_leaves_light_mass_as_x_term() -> None:
     theory = Theory("matching_light_mass")
     light = theory.define_field("q", s.Scalar, self_conjugate=True, mass=(FieldMassKind.LIGHT, "mq"))
 
-    residual = (theory.free_lag("q") - kinetic_operator_lagrangian(theory)).expand()
+    residual = second_functional_derivative_operator(
+        theory.free_lag("q") - kinetic_operator_lagrangian(theory),
+        light(),
+        light(),
+        theory=theory,
+    )
 
-    assert_expr_equal(residual, -theory.coupling_handle("mq")() ** 2 * light() ** 2 / 2)
+    assert_expr_equal(residual, -theory.coupling_handle("mq")() ** 2)
 
 
 def test_charged_fermion_context_gets_generic_u1_vector_xterms() -> None:
@@ -59,3 +66,21 @@ def test_charged_fermion_context_gets_generic_u1_vector_xterms() -> None:
             fermion(),
         ),
     )
+
+
+def test_charged_complex_scalar_context_gets_generic_u1_vector_xterms() -> None:
+    theory = Theory("matching_scalar_u1_cd")
+    theory.define_gauge_group("U1x", s.U1, "g", "B")
+    charge = theory.gauge_charge("U1x", 2).expr
+    scalar = theory.define_field("Phi", s.Scalar, charges=[charge], mass=(FieldMassKind.HEAVY, "M"))
+    lagrangian = theory.free_lag("B", scalar)
+
+    ctx = matching_context(theory, lagrangian, eft_order=6)
+    operators = ctx.fluctuation_operators_between("Phi", "B")
+
+    assert [(op.metadata.scaled_eft_order, op.metadata.loop_momenta, op.metadata.open_derivatives) for op in operators] == [
+        (6, 0, 0),
+        (4, 1, 0),
+        (4, 0, 1),
+    ]
+    assert_expr_equal(operators[0].expression, -2 * Expression.I * scalar(derivatives=[theory.dummy_index(1)]))

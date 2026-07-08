@@ -18,6 +18,7 @@ FORMAT_OPTIONS = {
 
 def test_loop_matching_builtins_are_registered_and_pretty_printed() -> None:
     builtins = (
+        s.BackgroundCD(s.MuBar2, s.MuBar2),
         s.FuncNCM(s.OpenCD(s.LorentzIndices()), s.Prop(s.MuBar2)),
         s.LoopMom(s.LorentzIndices()),
         s.LFFull(s.List(s.MuBar2), s.List(Expression.num(1), Expression.num(0))),
@@ -27,6 +28,7 @@ def test_loop_matching_builtins_are_registered_and_pretty_printed() -> None:
         s.XTerm(s.MuBar2),
         s.MTerm(s.MuBar2),
         s.GaugeCTerm(s.MuBar2),
+        s.GaugeGenerator(s.MuBar2),
         s.PowerTypeSTr(s.MuBar2),
         s.LogTypeSTr(s.MuBar2),
         s.Transp(s.MuBar2),

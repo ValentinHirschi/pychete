@@ -292,3 +292,36 @@
 - Verified with:
   `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
 - Current result after full VLF `$Xsubs` validation: 124 passed, 1 skipped.
+
+## Gauge X-Term Architecture Correction
+
+- User correctly objected that `_charged_fermion_gauge_xterms` in `one_loop.py`, even though not keyed to VLF names, is still an architectural shortcut.
+- Read the current pychete derivative and context code plus the relevant Matchete reference:
+  - `FunctionalTools.m` expands vector fluctuations before variational derivatives, shifting true covariant derivative slots through `ShiftCD`.
+  - `Definitions.m` `KinOpLagrangian` uses `BackgroundCD`, so kinetic subtraction removes the propagator inverse but does not cancel gauge-connection interactions from true covariant derivatives.
+- Implementation target:
+  - add a protected background covariant derivative symbol for kinetic subtraction;
+  - expand charged fields' covariant derivative slots generically when a gauge-vector fluctuation is among the differentiated variables;
+  - remove the charged scalar/fermion gauge X-term supplement from `one_loop.py`;
+  - keep U(1) concrete for VLF validation, with non-Abelian represented only by group-agnostic symbolic generator placeholders if encountered.
+- Implemented the correction:
+  - added central `BackgroundCD` and `GaugeGenerator` heads with printing/serialization coverage;
+  - changed `kinetic_operator_lagrangian(...)` to use protected `BackgroundCD` for scalar/fermion free propagation;
+  - added generic vector-fluctuation expansion in `functional.py`, shifting charged covariant-derivative slots into background derivatives plus gauge-vector connection terms before ordered variations;
+  - added indexed vector fluctuation targets so vector-leg Lorentz indices are propagated through contractions rather than matched as bare vector fields;
+  - added indexed-vector functional derivative handling for explicit vector fields;
+  - added the charge-conjugation gamma identity needed by the generic hybrid spinor derivative path;
+  - removed `_charged_fermion_gauge_xterms`, `_charged_scalar_gauge_xterms`, and `_gauge_connection_fluctuation_operators` from `one_loop.py`.
+- Added regressions for:
+  - central symbol printing of `BackgroundCD`/`GaugeGenerator`;
+  - generic U(1) charged-fermion/vector X terms;
+  - generic U(1) charged-complex-scalar/vector X terms;
+  - static absence of the removed one-loop supplement helpers in `src/pychete`;
+  - full VLF `$Xsubs` parity against the committed Matchete fixture.
+- Verified no source hooks with:
+  `rg -n "_charged_fermion_gauge_xterms|_charged_scalar_gauge_xterms|_gauge_connection_fluctuation_operators|VLF_toy_model|_vlf|required_fields|required_couplings|hFermion-lScalar-lScalar" src/pychete || true`
+- Verified whitespace with:
+  `git diff --check`
+- Verified with:
+  `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
+- Current result after the gauge X-term architecture correction: 125 passed, 1 skipped.
