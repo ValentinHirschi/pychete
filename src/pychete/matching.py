@@ -9,7 +9,6 @@ from symbolica import Expression, Replacement
 
 from .eft import series_eft
 from .expr import (
-    bar_field_pattern,
     field_pattern,
     is_zero,
     list_items,
@@ -88,7 +87,7 @@ class _HeavyFieldSolverSpec:
 
 
 def _zero_field_label(expr: Expression, label: Expression, *, conjugate: bool = False) -> Expression:
-    pattern = bar_field_pattern(label) if conjugate else field_pattern(label)
+    pattern = field_pattern(label, form=s.Barred) if conjugate else field_pattern(label, form=s.Normal)
     return _normalize_matching_expression(expr.replace(pattern, Expression.num(0)))
 
 
@@ -289,8 +288,8 @@ def _replace_heavy_fields(expr: Expression, solutions: dict[str, HeavyFieldSolut
         def field_solution(match: dict[Expression, Expression], solution: HeavyFieldSolution = solution) -> Expression:
             return apply_cd(list_items(match[s.FieldDerivativesWildcard]), solution.inclusive)
 
-        replacements.append(Replacement(bar_field_pattern(label), bar_solution))
-        replacements.append(Replacement(field_pattern(label), field_solution))
+        replacements.append(Replacement(field_pattern(label, form=s.Barred), bar_solution))
+        replacements.append(Replacement(field_pattern(label, form=s.Normal), field_solution))
     return _normalize_matching_expression(expr.replace_multiple(replacements)) if replacements else _normalize_matching_expression(expr)
 
 

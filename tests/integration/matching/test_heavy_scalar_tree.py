@@ -115,7 +115,7 @@ def test_complex_heavy_scalar_tree_match_solves_field_and_conjugate() -> None:
     u3 = theory.dummy_index(3)
     lagrangian = (
         theory.free_lag(heavy, phi)
-        - y() * s.Bar(heavy()) * phi() ** 2
+        - y() * heavy(form=s.Barred) * phi() ** 2
         - yb() * heavy() * phi() ** 2
     )
 

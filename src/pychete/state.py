@@ -40,7 +40,7 @@ class PycheteState:
     theories: dict[str, Theory] = field(default_factory=dict)
     expressions: dict[str, StateExpression] = field(default_factory=dict)
     active_theory: str | None = None
-    schema_version: int = 3
+    schema_version: int = 4
 
     def add_theory(self, theory: Theory, *, active: bool = True) -> Theory:
         """Add a theory to the state and optionally make it active."""

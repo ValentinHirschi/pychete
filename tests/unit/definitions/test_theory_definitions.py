@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from symbolica import S
 
 from pychete import BuiltinIndexType, FieldMassKind, SymbolDataKey, SymbolRole, Theory, canonical_string, collect_indices, s
@@ -88,8 +89,8 @@ def test_symbol_collectors_require_role_tags_on_user_labels_except_indices() -> 
     lam = theory.define_coupling("lambda")
     mu = theory.lorentz_index("mu")
 
-    untagged_field = s.Field(S("plain_field_label"), s.Scalar, s.List(), s.List())
-    untagged_coupling = s.Coupling(S("plain_coupling_label"), s.List(), 0)
+    untagged_field = s.Field(S("plain_field_label"), s.Scalar, s.Normal, s.List(), s.List())
+    untagged_coupling = s.Coupling(S("plain_coupling_label"), s.Normal, s.List(), 0)
     untagged_index = s.Index(S("plain_index_label"), s.Lorentz)
 
     expr = phi() + lam() + mu + untagged_field + untagged_coupling + untagged_index
@@ -109,7 +110,7 @@ def test_theory_json_checkpoint_contains_metadata_without_lagrangian_expression(
 
     payload = json.loads(theory.to_json())
 
-    assert payload["schema_version"] == 2
+    assert payload["schema_version"] == 3
     assert payload["theory_name"] == "json_scalar"
     assert "lagrangian" not in payload
     assert "field" in {entry["role"] for entry in payload["symbols"]}
@@ -121,6 +122,20 @@ def test_theory_json_checkpoint_contains_metadata_without_lagrangian_expression(
     assert "pychete::DerivativeIndices(" in canonical_string(lagrangian)
     assert "pychete::Index(pychete::dummy_index(0),pychete::Lorentz)" in canonical_string(lagrangian)
     assert "pychete::index_d" not in canonical_string(lagrangian)
+
+
+def test_registered_expression_validation_rejects_old_atom_shapes() -> None:
+    theory = Theory("schema_break")
+    phi = theory.define_field("phi", s.Scalar, self_conjugate=True, mass=0)
+    lam = theory.define_coupling("lambda")
+
+    old_field = s.Field(phi.label, s.Scalar, s.InternalIndices(), s.DerivativeIndices())
+    old_coupling = s.Coupling(lam.label, s.InternalIndices(), 0)
+
+    with pytest.raises(ValueError, match="Field atoms must have shape"):
+        theory._validate_registered_expression(old_field)
+    with pytest.raises(ValueError, match="Coupling atoms must have shape"):
+        theory._validate_registered_expression(old_coupling)
 
 
 def test_json_checkpoint_preserves_mass_symbol_data() -> None:

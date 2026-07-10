@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from symbolica import Expression, PrintMode
 
-from pychete import canonical_string, s
+from pychete import Theory, canonical_string, s
 
 
 FORMAT_OPTIONS = {
@@ -46,6 +46,10 @@ def test_loop_matching_builtins_are_registered_and_pretty_printed() -> None:
         s.lGhost,
         s.hAntiGhost,
         s.lAntiGhost,
+        s.Normal,
+        s.Barred,
+        s.Transposed,
+        s.BarTransposed,
     )
 
     for expr in builtins:
@@ -54,3 +58,14 @@ def test_loop_matching_builtins_are_registered_and_pretty_printed() -> None:
             output = expr.format(mode=mode, **FORMAT_OPTIONS)
             assert output
             assert "pychete::" not in output
+
+
+def test_theory_construction_does_not_register_universal_builtins(monkeypatch) -> None:
+    def fail_register() -> None:
+        raise AssertionError("universal builtins should be initialized by the symbol store")
+
+    monkeypatch.setattr(s, "register_builtins", fail_register)
+
+    theory = Theory("builtin_init_boundary")
+
+    assert canonical_string(theory.index("mu")).endswith("pychete::Lorentz)")

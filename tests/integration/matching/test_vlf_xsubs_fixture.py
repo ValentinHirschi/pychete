@@ -13,7 +13,7 @@ from pychete import canonical_string, matching_context, relabel_dummy_indices, s
 from pychete.expr import args, derivative_indices_expr, internal_indices_expr, is_head, lorentz_indices_expr, sum_expr
 from pychete.functional import func_ncm_expr, open_cd_expr
 from pychete.loaders import load_python_model
-from pychete.spinor import bar_expr, ncm_expr, normalize_ncm
+from pychete.spinor import bar_expr, ncm_expr, normalize_ncm, transpose_expr
 
 
 FIXTURE_PATH = Path("tests/fixtures/matchete/vlf_xsubs_raw.json")
@@ -126,7 +126,7 @@ def _convert_matchete_expr(expr: Expression, theory) -> Expression:
         if name == "Bar":
             return bar_expr(_convert_matchete_expr(expr[0], theory))
         if name == "Transp":
-            return s.Transp(_convert_matchete_expr(expr[0], theory))
+            return transpose_expr(_convert_matchete_expr(expr[0], theory))
         if name == "NCM":
             return ncm_expr(*(_convert_matchete_expr(child, theory) for child in args(expr)))
         if name == "FuncNCM":

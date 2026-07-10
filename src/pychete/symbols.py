@@ -72,6 +72,10 @@ class SymbolStore:
         "LorentzIndices",
         "Field",
         "Coupling",
+        "Normal",
+        "Barred",
+        "Transposed",
+        "BarTransposed",
         "Index",
         "dummy_index",
         "FieldStrength",
@@ -143,6 +147,7 @@ class SymbolStore:
         "NCMGammaIndexWildcard",
         "FieldLabelWildcard",
         "FieldTypeWildcard",
+        "FieldFormWildcard",
         "FieldIndicesWildcard",
         "FieldDerivativesWildcard",
         "IndexLabelWildcard",
@@ -152,6 +157,7 @@ class SymbolStore:
         "CDIndexWildcard",
         "CDBodyWildcard",
         "CouplingLabelWildcard",
+        "CouplingFormWildcard",
         "CouplingIndicesWildcard",
         "CouplingOrderWildcard",
         "FieldStrengthLabelWildcard",
@@ -214,6 +220,22 @@ class SymbolStore:
     @cached_property
     def Coupling(self) -> Expression:
         return self.head("Coupling", is_scalar=True)
+
+    @cached_property
+    def Normal(self) -> Expression:
+        return self.head("Normal", is_scalar=True)
+
+    @cached_property
+    def Barred(self) -> Expression:
+        return self.head("Barred", is_scalar=True)
+
+    @cached_property
+    def Transposed(self) -> Expression:
+        return self.head("Transposed", is_scalar=True)
+
+    @cached_property
+    def BarTransposed(self) -> Expression:
+        return self.head("BarTransposed", is_scalar=True)
 
     @cached_property
     def Index(self) -> Expression:
@@ -285,11 +307,11 @@ class SymbolStore:
 
     @cached_property
     def WilsonLine(self) -> Expression:
-        return self.head("WilsonLine", is_scalar=True)
+        return self.head("WilsonLine")
 
     @cached_property
     def WilsonTerm(self) -> Expression:
-        return self.head("WilsonTerm", is_scalar=True)
+        return self.head("WilsonTerm")
 
     @cached_property
     def XTerm(self) -> Expression:
@@ -500,6 +522,10 @@ class SymbolStore:
         return self.head("field_type_")
 
     @cached_property
+    def FieldFormWildcard(self) -> Expression:
+        return self.head("field_form_")
+
+    @cached_property
     def FieldIndicesWildcard(self) -> Expression:
         return self.head("field_indices_")
 
@@ -534,6 +560,10 @@ class SymbolStore:
     @cached_property
     def CouplingLabelWildcard(self) -> Expression:
         return self.head("coupling_label_")
+
+    @cached_property
+    def CouplingFormWildcard(self) -> Expression:
+        return self.head("coupling_form_")
 
     @cached_property
     def CouplingIndicesWildcard(self) -> Expression:
@@ -573,6 +603,7 @@ class SymbolStore:
 
 
 s = SymbolStore()
+s.register_builtins()
 
 
 _GREEK_ESCAPES = {

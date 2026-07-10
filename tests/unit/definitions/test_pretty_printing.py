@@ -121,9 +121,9 @@ def test_canonical_string_can_omit_symbolica_namespaces() -> None:
     assert full == (
         "pychete::CD(pychete::Index(python::mu,pychete::Lorentz),"
         "pychete::Field(compact_canonical::field_phi,pychete::Scalar,"
-        "pychete::InternalIndices(),pychete::DerivativeIndices()))"
+        "pychete::Normal,pychete::InternalIndices(),pychete::DerivativeIndices()))"
     )
-    assert compact == "CD(Index(mu,Lorentz),Field(field_phi,Scalar,InternalIndices(),DerivativeIndices()))"
+    assert compact == "CD(Index(mu,Lorentz),Field(field_phi,Scalar,Normal,InternalIndices(),DerivativeIndices()))"
 
 
 def test_latex_spinor_derivatives_and_closed_ncm_chains_are_readable() -> None:
@@ -134,18 +134,18 @@ def test_latex_spinor_derivatives_and_closed_ncm_chains_are_readable() -> None:
     nu = theory.lorentz_index("nu")
 
     assert s.CD(mu, phi()).format(mode=PrintMode.Latex, **FORMAT_OPTIONS) == r"D_{\mu}\phi"
-    assert s.Bar(psi(derivatives=[mu])).format(mode=PrintMode.Latex, **FORMAT_OPTIONS) == r"D_{\mu}\bar{\psi}"
-    assert s.CD(mu, s.Bar(psi())).format(mode=PrintMode.Latex, **FORMAT_OPTIONS) == r"D_{\mu}\bar{\psi}"
-    assert s.Bar(s.CD(mu, psi())).format(mode=PrintMode.Latex, **FORMAT_OPTIONS) == r"D_{\mu}\bar{\psi}"
+    assert psi(derivatives=[mu], form=s.Barred).format(mode=PrintMode.Latex, **FORMAT_OPTIONS) == r"D_{\mu}\bar{\psi}"
+    assert s.CD(mu, psi(form=s.Barred)).format(mode=PrintMode.Latex, **FORMAT_OPTIONS) == r"D_{\mu}\bar{\psi}"
+    assert bar_expr(s.CD(mu, psi())).format(mode=PrintMode.Latex, **FORMAT_OPTIONS) == r"D_{\mu}\bar{\psi}"
     assert s.Gamma(mu, nu).format(mode=PrintMode.Latex, **FORMAT_OPTIONS) == r"\gamma^{\mu \nu}"
     assert latex_string(s.Gamma(mu, nu)) == r"\gamma^{\mu \nu}"
     assert latex_string(s.CD(mu, phi()) ** 2) == r"\left(D_{\mu}\phi\right)^{2}"
     assert latex_string(s.CD(mu, s.CD(mu, phi()))) == r"D^{2}\phi"
     assert latex_string(phi(derivatives=[mu, mu])) == r"D^{2}\phi"
 
-    closed_chain = ncm_expr(s.Bar(psi()), s.Gamma(mu), psi())
+    closed_chain = ncm_expr(psi(form=s.Barred), s.Gamma(mu), psi())
     open_chain = ncm_expr(s.Gamma(mu), psi())
-    multi_gamma_chain = ncm_expr(s.Bar(psi()), s.Gamma(mu, nu), psi())
+    multi_gamma_chain = ncm_expr(psi(form=s.Barred), s.Gamma(mu, nu), psi())
     assert latex_string(closed_chain) == r"\left(\bar{\psi}\,\gamma^{\mu}\,\psi\right)"
     assert latex_string(multi_gamma_chain) == r"\left(\bar{\psi}\,\gamma^{\mu \nu}\,\psi\right)"
     assert latex_string(phi() ** 2 * closed_chain) == (
@@ -162,7 +162,7 @@ def test_latex_products_put_prefactors_before_operators() -> None:
     y = theory.define_coupling("y")
     mass = theory.define_coupling("M")
     mu = theory.lorentz_index("mu")
-    closed_chain = ncm_expr(s.Bar(psi()), s.Gamma(mu), psi())
+    closed_chain = ncm_expr(psi(form=s.Barred), s.Gamma(mu), psi())
 
     assert latex_string(phi() ** 4 * lam() / 24) == r"\frac{1}{24} \lambda \phi^{4}"
     assert latex_string(phi() ** 2 * y() * closed_chain / 3) == (
@@ -180,7 +180,7 @@ def test_latex_imaginary_mass_suppressed_spinor_term_keeps_operator_out_of_fract
     y = theory.define_coupling("y", self_conjugate=False)
     mass = theory.define_coupling("M")
     mu = theory.lorentz_index("mu")
-    closed_chain = ncm_expr(s.Bar(psi()), s.Gamma(mu), s.PL, psi())
+    closed_chain = ncm_expr(psi(form=s.Barred), s.Gamma(mu), s.PL, psi())
 
     expr = -Expression.I * bar_expr(y()) * y() * phi() ** 2 * closed_chain / (2 * mass() ** 2)
 
@@ -206,13 +206,13 @@ def test_all_builtin_pychete_symbols_have_pretty_print_callbacks() -> None:
         mu,
         s.dummy_index(0),
         s.FieldStrength(phi.label, s.LorentzIndices(mu, nu), s.InternalIndices(), s.DerivativeIndices()),
-        s.Bar(phi()),
+        phi(form=s.Barred),
         s.CD(mu, phi()),
         s.Delta(mu, nu),
         s.Metric(mu, nu),
         s.FlavorSum(mu, phi()),
-        s.NCM(s.Bar(phi()), s.Gamma(mu), phi()),
-        s.DiracProduct(s.Bar(phi()), phi()),
+        s.NCM(phi(form=s.Barred), s.Gamma(mu), phi()),
+        s.DiracProduct(phi(form=s.Barred), phi()),
         s.Gamma(mu),
         s.CG(mu, nu),
         s.EOM(phi(), phi()),

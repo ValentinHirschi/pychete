@@ -84,8 +84,8 @@ def test_refine_dirac_products_distributes_inside_closed_ncm_chain() -> None:
     mu = theory.lorentz_index("mu")
     nu = theory.lorentz_index("nu")
 
-    expr = refine_dirac_products(ncm_expr(s.Bar(psi()), s.Gamma(mu), s.Gamma(nu), psi()))
-    expected = s.Metric(mu, nu) * ncm_expr(s.Bar(psi()), psi()) + ncm_expr(s.Bar(psi()), s.Gamma(mu, nu), psi())
+    expr = refine_dirac_products(ncm_expr(psi(form=s.Barred), s.Gamma(mu), s.Gamma(nu), psi()))
+    expected = s.Metric(mu, nu) * ncm_expr(psi(form=s.Barred), psi()) + ncm_expr(psi(form=s.Barred), s.Gamma(mu, nu), psi())
 
     assert_expr_equal(expr, expected)
 

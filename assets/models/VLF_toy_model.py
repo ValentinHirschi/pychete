@@ -13,6 +13,6 @@ def build():
     phi = theory.define_field("phi", s.Scalar, mass=(FieldMassKind.LIGHT, "m"), self_conjugate=True)
     y = theory.define_coupling("y")
 
-    lint = -y() * ncm_expr(s.Bar(psi()), s.PR, heavy_psi()) * phi()
+    lint = -y() * ncm_expr(psi(form=s.Barred), s.PR, heavy_psi()) * phi()
     lagrangian = theory.free_lag("A", heavy_psi, psi, phi) + lint + bar_expr(lint)
     return theory, {"lagrangian": lagrangian}

@@ -4,8 +4,7 @@ from symbolica import Expression, Replacement
 
 from .expr import (
     as_int,
-    bar_field_inner,
-    bar_field_pattern,
+    coupling_order,
     cd_pattern,
     coupling_pattern,
     field_derivatives,
@@ -30,7 +29,7 @@ def _scaled_type_dimension(type_expr: Expression) -> int:
 
 
 def _coupling_order(expr: Expression) -> int:
-    order = as_int(expr[2])
+    order = as_int(coupling_order(expr))
     if order is None:
         raise ValueError(f"Coupling EFT order is not an integer: {canonical_string(expr)}")
     return order
@@ -73,9 +72,6 @@ def _cd_scaled_dimension(expr: Expression, theory: Theory | None, *, heavy_field
 
 def _eft_weight_replacements(theory: Theory | None, *, heavy_field_dimension: bool) -> tuple[Replacement, ...]:
     cd_pat = cd_pattern()
-    bar_pat = bar_field_pattern()
-    transp_field_pat = s.Transp(field_pattern())
-    transp_bar_pat = s.Transp(bar_field_pattern())
     field_strength_pat = field_strength_pattern()
     field_pat = field_pattern()
     coupling_pat = coupling_pattern()
@@ -86,18 +82,6 @@ def _eft_weight_replacements(theory: Theory | None, *, heavy_field_dimension: bo
     def cd_weight(match: dict[Expression, Expression]) -> Expression:
         atom = cd_pat.replace_wildcards(match)
         return weighted(atom, _cd_scaled_dimension(atom, theory, heavy_field_dimension=heavy_field_dimension))
-
-    def bar_weight(match: dict[Expression, Expression]) -> Expression:
-        atom = bar_pat.replace_wildcards(match)
-        return weighted(atom, _field_scaled_dimension(bar_field_inner(atom), theory, heavy_field_dimension=heavy_field_dimension))
-
-    def transp_field_weight(match: dict[Expression, Expression]) -> Expression:
-        atom = transp_field_pat.replace_wildcards(match)
-        return weighted(atom, _field_scaled_dimension(atom[0], theory, heavy_field_dimension=heavy_field_dimension))
-
-    def transp_bar_weight(match: dict[Expression, Expression]) -> Expression:
-        atom = transp_bar_pat.replace_wildcards(match)
-        return weighted(atom, _field_scaled_dimension(bar_field_inner(atom[0]), theory, heavy_field_dimension=heavy_field_dimension))
 
     def field_strength_weight(match: dict[Expression, Expression]) -> Expression:
         atom = field_strength_pat.replace_wildcards(match)
@@ -115,9 +99,6 @@ def _eft_weight_replacements(theory: Theory | None, *, heavy_field_dimension: bo
     coupling_label_is_tagged = s.CouplingLabelWildcard.req_tag(SymbolRole.COUPLING.value)
     return (
         Replacement(cd_pat, cd_weight),
-        Replacement(transp_bar_pat, transp_bar_weight, field_label_is_tagged),
-        Replacement(transp_field_pat, transp_field_weight, field_label_is_tagged),
-        Replacement(bar_pat, bar_weight, field_label_is_tagged),
         Replacement(field_strength_pat, field_strength_weight, s.FieldStrengthLabelWildcard.req_tag(SymbolRole.FIELD.value)),
         Replacement(field_pat, field_weight, field_label_is_tagged),
         Replacement(coupling_pat, coupling_weight, coupling_label_is_tagged),

@@ -26,8 +26,8 @@ def test_func_ncm_second_derivative_does_not_emit_backend_derivative_placeholder
     fermion = theory.define_field("chi", s.Fermion, mass=0)
     mu = theory.lorentz_index("mu")
 
-    expression = s.FuncNCM(s.Bar(fermion()), s.Gamma(mu), fermion())
-    differentiated = second_functional_derivative_operator(expression, s.Bar(fermion()), fermion())
+    expression = s.FuncNCM(fermion(form=s.Barred), s.Gamma(mu), fermion())
+    differentiated = second_functional_derivative_operator(expression, fermion(form=s.Barred), fermion())
 
     assert_expr_equal(differentiated, s.Gamma(mu))
 

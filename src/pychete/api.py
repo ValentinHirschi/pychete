@@ -44,6 +44,7 @@ from .spinor import (
     normalize_ncm,
     refine_dirac_products,
     spin_chain_kind,
+    transpose_expr,
 )
 from .state import PycheteState, StateExpression, load_state
 from .symbols import SymbolDataKey, SymbolRole, s
@@ -109,5 +110,6 @@ __all__ = [
     "s",
     "series_eft",
     "spin_chain_kind",
+    "transpose_expr",
     "wilson_line_derivative",
 ]

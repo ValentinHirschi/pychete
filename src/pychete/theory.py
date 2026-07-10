@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Iterable, TypeAlias
 
 from symbolica import Expression, S
 
-from .expr import derivative_indices_expr, internal_indices_expr, is_head, lorentz_indices_expr
+from .expr import args, derivative_indices_expr, internal_indices_expr, is_head, lorentz_indices_expr
 from .printing import display_string, latex_string
 from .serialization import canonical_string, expression_from_canonical
 from .symbols import SymbolDataKey, SymbolRole, s, safe_symbol_name, symbol_data
@@ -171,7 +171,7 @@ def field_mass_expr_from_label(label: Expression) -> Expression | None:
     if mass_label is None:
         return None
     order = 0 if field_mass_kind_from_label(label) is FieldMassKind.HEAVY else 1
-    return s.Coupling(mass_label, internal_indices_expr(*field_mass_indices_from_label(label)), order)
+    return s.Coupling(mass_label, s.Normal, internal_indices_expr(*field_mass_indices_from_label(label)), order)
 
 
 def coupling_eft_order_from_label(label: Expression) -> int:
@@ -184,6 +184,69 @@ def coupling_self_conjugate_from_label(label: Expression) -> bool:
 
 def coupling_indices_from_label(label: Expression) -> tuple[Expression, ...]:
     return _expression_list_from_symbol_data(label, SymbolDataKey.INDICES)
+
+
+def _is_form(form: Expression, target: Expression) -> bool:
+    return bool(form == target)
+
+
+def form_is_barred(form: Expression) -> bool:
+    """Return whether a field/coupling form carries conjugation."""
+
+    return _is_form(form, s.Barred) or _is_form(form, s.BarTransposed)
+
+
+def form_is_transposed(form: Expression) -> bool:
+    """Return whether a field form carries Dirac transpose orientation."""
+
+    return _is_form(form, s.Transposed) or _is_form(form, s.BarTransposed)
+
+
+def _valid_form(form: Expression) -> bool:
+    return any(_is_form(form, candidate) for candidate in (s.Normal, s.Barred, s.Transposed, s.BarTransposed))
+
+
+def canonical_field_form(type_expr: Expression, *, self_conjugate: bool, form: Expression) -> Expression:
+    """Return the canonical field form for field metadata and requested form."""
+
+    if not _valid_form(form):
+        raise ValueError(f"unsupported field form {canonical_string(form)}")
+    if form_is_transposed(form) and not bool(type_expr == s.Fermion):
+        raise ValueError("transposed field forms are valid only for fermion fields")
+    if self_conjugate and not bool(type_expr == s.Fermion):
+        if _is_form(form, s.Barred):
+            return s.Normal
+        if _is_form(form, s.BarTransposed):
+            return s.Transposed
+    return form
+
+
+def canonical_field_form_from_label(label: Expression, form: Expression) -> Expression:
+    """Return the canonical field form using metadata stored on ``label``."""
+
+    return canonical_field_form(
+        field_type_from_label(label),
+        self_conjugate=field_self_conjugate_from_label(label),
+        form=form,
+    )
+
+
+def canonical_coupling_form(*, self_conjugate: bool, form: Expression) -> Expression:
+    """Return the canonical coupling form for coupling metadata."""
+
+    if _is_form(form, s.Transposed) or _is_form(form, s.BarTransposed):
+        raise ValueError("couplings do not carry transposed forms")
+    if not (_is_form(form, s.Normal) or _is_form(form, s.Barred)):
+        raise ValueError(f"unsupported coupling form {canonical_string(form)}")
+    if self_conjugate and _is_form(form, s.Barred):
+        return s.Normal
+    return form
+
+
+def canonical_coupling_form_from_label(label: Expression, form: Expression) -> Expression:
+    """Return the canonical coupling form using metadata stored on ``label``."""
+
+    return canonical_coupling_form(self_conjugate=coupling_self_conjugate_from_label(label), form=form)
 
 
 def _coupling_name_for_label(theory: Theory, label_text: str) -> str:
@@ -229,12 +292,13 @@ class CouplingDefinition:
     eft_order: int = 0
     self_conjugate: bool = False
 
-    def expr(self, *indices: Expression) -> Expression:
+    def expr(self, *indices: Expression, form: Expression = s.Normal) -> Expression:
         """Build a Symbolica coupling expression with optional indices."""
 
         if not indices:
             indices = ()
-        return s.Coupling(self.label, internal_indices_expr(*indices), coupling_eft_order_from_label(self.label))
+        canonical_form = canonical_coupling_form_from_label(self.label, form)
+        return s.Coupling(self.label, canonical_form, internal_indices_expr(*indices), coupling_eft_order_from_label(self.label))
 
     def _repr_latex_(self) -> str:
         return f"${latex_string(self.expr())}$"
@@ -300,10 +364,11 @@ class FieldDefinition:
 
         return field_self_conjugate_from_label(self.label)
 
-    def expr(self, *indices: Expression, derivatives: Iterable[Expression] = ()) -> Expression:
+    def expr(self, *indices: Expression, derivatives: Iterable[Expression] = (), form: Expression = s.Normal) -> Expression:
         """Build a Symbolica field expression."""
 
-        return s.Field(self.label, self.type_expr, internal_indices_expr(*indices), derivative_indices_expr(*tuple(derivatives)))
+        canonical_form = canonical_field_form_from_label(self.label, form)
+        return s.Field(self.label, self.type_expr, canonical_form, internal_indices_expr(*indices), derivative_indices_expr(*tuple(derivatives)))
 
     def mass_expr(self) -> Expression | None:
         """Return the mass coupling expression, if one was registered."""
@@ -357,10 +422,10 @@ class FieldHandle:
 
         return self.definition.name
 
-    def __call__(self, *indices: Expression, derivatives: Iterable[Expression] = ()) -> Expression:
+    def __call__(self, *indices: Expression, derivatives: Iterable[Expression] = (), form: Expression = s.Normal) -> Expression:
         """Build this field with optional indices and derivatives."""
 
-        return self.definition.expr(*indices, derivatives=derivatives)
+        return self.definition.expr(*indices, derivatives=derivatives, form=form)
 
     def _repr_latex_(self) -> str:
         return self.definition._repr_latex_()
@@ -388,10 +453,10 @@ class CouplingHandle:
 
         return self.definition.name
 
-    def __call__(self, *indices: Expression) -> Expression:
+    def __call__(self, *indices: Expression, form: Expression = s.Normal) -> Expression:
         """Build this coupling with optional indices."""
 
-        return self.definition.expr(*indices)
+        return self.definition.expr(*indices, form=form)
 
     def _repr_latex_(self) -> str:
         return self.definition._repr_latex_()
@@ -409,10 +474,9 @@ class Theory:
     :meth:`match`.
     """
 
-    schema_version = 2
+    schema_version = 3
 
     def __init__(self, name: str) -> None:
-        s.register_builtins()
         self.name = safe_symbol_name(name)
         self._symbols: dict[str, Expression] = {}
         self.index_types: dict[str, IndexType] = {}
@@ -461,7 +525,6 @@ class Theory:
         return sorted(entries, key=_symbol_manifest_sort_key)
 
     def _restore_symbol_manifest(self, entries: Iterable[dict[str, Any]]) -> None:
-        s.register_builtins()
         for entry in sorted(entries, key=_symbol_manifest_sort_key):
             name = str(entry["name"])
             role = str(entry["role"])
@@ -482,6 +545,24 @@ class Theory:
         expr = expression_from_canonical(text)
         self._validate_registered_expression(expr)
         return expr
+
+    def _validate_expression_schema(self, expr: Expression) -> None:
+        if is_head(expr, s.Field):
+            if len(expr) != 5:
+                raise ValueError("Field atoms must have shape Field(label, type, form, internal_indices, derivative_indices)")
+            if not bool(canonical_field_form_from_label(expr[0], expr[2]) == expr[2]):
+                raise ValueError(f"non-canonical field form in expression: {canonical_string(expr)}")
+            if not is_head(expr[3], s.InternalIndices) or not is_head(expr[4], s.DerivativeIndices):
+                raise ValueError(f"invalid Field index containers in expression: {canonical_string(expr)}")
+        elif is_head(expr, s.Coupling):
+            if len(expr) != 4:
+                raise ValueError("Coupling atoms must have shape Coupling(label, form, internal_indices, eft_order)")
+            if not bool(canonical_coupling_form_from_label(expr[0], expr[1]) == expr[1]):
+                raise ValueError(f"non-canonical coupling form in expression: {canonical_string(expr)}")
+            if not is_head(expr[2], s.InternalIndices):
+                raise ValueError(f"invalid Coupling index container in expression: {canonical_string(expr)}")
+        for child in args(expr):
+            self._validate_expression_schema(child)
 
     def _validate_registered_expression(self, expr: Expression) -> None:
         builtin_symbols = s.builtin_symbols_by_canonical_name()
@@ -507,6 +588,7 @@ class Theory:
             key = f"{role}:{label}"
             if key not in self._symbols or not bool(symbol == self._symbols[key]):
                 raise ValueError(f"Pychete expression references symbol outside the restored registry: {canonical}")
+        self._validate_expression_schema(expr)
 
     def define_index_type(self, name: BuiltinIndexType | str, dimension: int | None = None) -> IndexType:
         """Register or return an index representation.
@@ -759,9 +841,9 @@ class Theory:
                     if mass is not None:
                         kinetic = kinetic - mass**2 * field_expr**2 / 2
                 else:
-                    kinetic = s.Bar(handle(derivatives=[mu])) * handle(derivatives=[mu])
+                    kinetic = handle(derivatives=[mu], form=s.Barred) * handle(derivatives=[mu])
                     if mass is not None:
-                        kinetic = kinetic - mass**2 * s.Bar(field_expr) * field_expr
+                        kinetic = kinetic - mass**2 * handle(form=s.Barred) * field_expr
                 out = out + kinetic
             elif is_head(type_expr, s.Vector):
                 nu = self.dummy_index(1)
@@ -775,9 +857,9 @@ class Theory:
                     out = out - strength**2 / 4
             elif bool(type_expr == s.Fermion):
                 mass = self.mass_expr(definition)
-                dirac = Expression.I * ncm_expr(s.Bar(field_expr), s.Gamma(mu), handle(derivatives=[mu]))
+                dirac = Expression.I * ncm_expr(handle(form=s.Barred), s.Gamma(mu), handle(derivatives=[mu]))
                 if mass is not None:
-                    dirac = dirac - mass * ncm_expr(s.Bar(field_expr), field_expr)
+                    dirac = dirac - mass * ncm_expr(handle(form=s.Barred), field_expr)
                 out = out + dirac
             else:
                 out = out + s.FreeLag(definition.label)
@@ -895,7 +977,6 @@ class Theory:
     def from_json_obj(cls, obj: dict[str, Any]) -> Theory:
         """Restore theory metadata from a JSON object."""
 
-        s.register_builtins()
         theory = cls(obj["theory_name"])
         if "symbols" in obj:
             theory._restore_symbol_manifest(obj["symbols"])

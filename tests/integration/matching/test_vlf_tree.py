@@ -25,8 +25,8 @@ def _expected_vlf_tree_result(path: str):
         * y()
         * bar_expr(y())
         * (
-            ncm_expr(s.Bar(psi()), s.Gamma(mu), s.PL, psi(derivatives=[mu]))
-            - ncm_expr(s.Bar(psi(derivatives=[mu])), s.Gamma(mu), s.PL, psi())
+            ncm_expr(psi(form=s.Barred), s.Gamma(mu), s.PL, psi(derivatives=[mu]))
+            - ncm_expr(psi(derivatives=[mu], form=s.Barred), s.Gamma(mu), s.PL, psi())
         )
         / (2 * mass() ** 2)
     )

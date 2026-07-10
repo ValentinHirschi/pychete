@@ -6,7 +6,26 @@ from itertools import combinations
 from symbolica import Expression, PatternRestriction
 from symbolica.core import AtomType
 
-from .expr import args, factors, field_derivatives, field_label, field_type, field_with_derivatives, index_pattern, is_bar_field, is_head, product_expr, sum_expr, terms
+from .expr import (
+    args,
+    coupling_form,
+    coupling_with_form,
+    factors,
+    field_derivatives,
+    field_form,
+    field_indices,
+    field_is_barred,
+    field_is_transposed,
+    field_label,
+    field_type,
+    field_with_derivatives,
+    field_with_form,
+    index_pattern,
+    is_head,
+    product_expr,
+    sum_expr,
+    terms,
+)
 from .serialization import canonical_string
 from .symbols import s
 from .theory import coupling_self_conjugate_from_label, field_self_conjugate_from_label, field_type_from_label
@@ -60,15 +79,15 @@ def _is_field(expr: Expression) -> bool:
 
 
 def is_fermion_field(expr: Expression) -> bool:
-    """Return whether ``expr`` is a pychete fermion ``Field`` expression."""
+    """Return whether ``expr`` is an unbarred, untransposed fermion field."""
 
-    return _is_field(expr) and bool(field_type_from_label(expr[0]) == s.Fermion)
+    return _is_field(expr) and bool(field_type_from_label(expr[0]) == s.Fermion) and bool(field_form(expr) == s.Normal)
 
 
 def is_barred_fermion(expr: Expression) -> bool:
-    """Return whether ``expr`` is ``Bar`` applied to a fermion ``Field``."""
+    """Return whether ``expr`` is a barred, untransposed fermion field."""
 
-    return is_bar_field(expr) and is_fermion_field(expr[0])
+    return _is_field(expr) and bool(field_type_from_label(expr[0]) == s.Fermion) and bool(field_form(expr) == s.Barred)
 
 
 def is_dirac_atom(expr: Expression) -> bool:
@@ -682,6 +701,30 @@ def refine_dirac_products(expr: Expression) -> Expression:
     return normalize_ncm(_contract_metrics(refined))
 
 
+def _bar_field_atom(body: Expression) -> Expression:
+    form = field_form(body)
+    self_conjugate = field_self_conjugate_from_label(body[0]) and not bool(field_type(body) == s.Fermion)
+    if bool(form == s.Normal):
+        return body if self_conjugate else field_with_form(body, s.Barred)
+    if bool(form == s.Barred):
+        return field_with_form(body, s.Normal)
+    if bool(form == s.Transposed):
+        return body if self_conjugate else field_with_form(body, s.BarTransposed)
+    if bool(form == s.BarTransposed):
+        return field_with_form(body, s.Transposed)
+    raise ValueError(f"unsupported field form {canonical_string(form)}")
+
+
+def _bar_coupling_atom(body: Expression) -> Expression:
+    form = coupling_form(body)
+    self_conjugate = coupling_self_conjugate_from_label(body[0])
+    if bool(form == s.Normal):
+        return body if self_conjugate else coupling_with_form(body, s.Barred)
+    if bool(form == s.Barred):
+        return coupling_with_form(body, s.Normal)
+    raise ValueError(f"unsupported coupling form {canonical_string(form)}")
+
+
 def _bar_atom(body: Expression) -> Expression:
     if bool(body == s.PR):
         return s.PL
@@ -694,11 +737,13 @@ def _bar_atom(body: Expression) -> Expression:
     if is_head(body, s.Bar):
         return body[0]
     if is_head(body, s.Field):
-        return body if field_self_conjugate_from_label(body[0]) else s.Bar(body)
+        return _bar_field_atom(body)
     if is_head(body, s.Coupling):
-        return body if coupling_self_conjugate_from_label(body[0]) else s.Bar(body)
+        return _bar_coupling_atom(body)
     if is_head(body, s.CD):
         return s.CD(body[0], bar_expr(body[1]))
+    if is_head(body, s.Transp):
+        return transpose_expr(bar_expr(body[0]))
     if is_head(body, s.FieldStrength):
         return body
     if body.get_type() is AtomType.Num:
@@ -725,6 +770,56 @@ def _chain_gamma_projector_pair(
 
 def _bar_conj_match(match: dict[Expression, Expression]) -> Expression:
     return _bar_atom(match[s.ConjBodyWildcard])
+
+
+def _transpose_field_atom(body: Expression) -> Expression:
+    if not bool(field_type(body) == s.Fermion):
+        return body
+    form = field_form(body)
+    if bool(form == s.Normal):
+        return field_with_form(body, s.Transposed)
+    if bool(form == s.Transposed):
+        return field_with_form(body, s.Normal)
+    if bool(form == s.Barred):
+        return field_with_form(body, s.BarTransposed)
+    if bool(form == s.BarTransposed):
+        return field_with_form(body, s.Barred)
+    raise ValueError(f"unsupported field form {canonical_string(form)}")
+
+
+def _transpose_ordered_items(body: Expression) -> tuple[Expression, ...]:
+    return tuple(transpose_expr(body[index]) for index in range(len(body) - 1, -1, -1))
+
+
+def transpose_expr(expr: Expression) -> Expression:
+    """Return the canonical transpose of a pychete expression.
+
+    Transpose is a Dirac-index orientation operation for fermion fields and an
+    ordered-product operation for spinor chains. Non-fermion fields and
+    couplings are unchanged.
+    """
+
+    if is_head(expr, s.Field):
+        return _transpose_field_atom(expr)
+    if is_head(expr, s.Coupling):
+        return expr
+    if is_head(expr, s.Bar):
+        return transpose_expr(bar_expr(expr[0]))
+    if is_head(expr, s.Transp):
+        return expr[0]
+    if is_head(expr, s.Gamma):
+        return s.Transp(expr)
+    if bool(expr == s.PL) or bool(expr == s.PR) or bool(expr == s.GammaCC) or bool(expr == s.Gamma5):
+        return expr
+    if is_head(expr, s.DiracProduct):
+        return s.DiracProduct(*_transpose_ordered_items(expr))
+    if is_head(expr, s.NCM):
+        return ncm_expr(*_transpose_ordered_items(expr))
+    if is_head(expr, s.FuncNCM):
+        return s.FuncNCM(*_transpose_ordered_items(expr))
+    if is_head(expr, s.CD):
+        return s.CD(expr[0], transpose_expr(expr[1]))
+    return expr
 
 
 def bar_expr(expr: Expression) -> Expression:
@@ -797,7 +892,7 @@ def is_closed_spin_chain(expr: Expression) -> bool:
 
 
 def _is_plain_scalar_field(expr: Expression) -> bool:
-    return is_head(expr, s.Field) and bool(field_type(expr) == s.Scalar) and field_derivatives(expr) == ()
+    return is_head(expr, s.Field) and bool(field_type(expr) == s.Scalar) and bool(field_form(expr) == s.Normal) and field_derivatives(expr) == ()
 
 
 def _field_power_base_and_exponent(expr: Expression) -> tuple[Expression, int] | None:
@@ -813,7 +908,14 @@ def _field_power_base_and_exponent(expr: Expression) -> tuple[Expression, int] |
 
 
 def _same_field_without_derivatives(left: Expression, right: Expression) -> bool:
-    return is_head(left, s.Field) and is_head(right, s.Field) and bool(field_label(left) == field_label(right)) and bool(field_type(left) == field_type(right)) and bool(left[2] == right[2])
+    return (
+        is_head(left, s.Field)
+        and is_head(right, s.Field)
+        and bool(field_label(left) == field_label(right))
+        and bool(field_type(left) == field_type(right))
+        and bool(field_form(left) == field_form(right))
+        and field_indices(left) == field_indices(right)
+    )
 
 
 def _term_zero(expr: Expression) -> bool:
@@ -893,7 +995,7 @@ def canonicalize_fermion_derivative_bilinears(expr: Expression) -> Expression:
             used[i] = True
             continue
 
-        barred_derivative = s.Bar(field_with_derivatives(barred[0], (*field_derivatives(barred[0]), mu)))
+        barred_derivative = field_with_derivatives(barred, (*field_derivatives(barred), mu))
         raw = coefficient * scalar_field**2 * (
             ncm_expr(barred, gamma, projector, derivative_fermion)
             - ncm_expr(barred_derivative, gamma, projector, fermion)

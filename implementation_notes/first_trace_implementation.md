@@ -325,3 +325,116 @@
 - Verified with:
   `source "$HOME/.bashrc" && dependencies/.venv/bin/python -m pytest tests`
 - Current result after the gauge X-term architecture correction: 125 passed, 1 skipped.
+
+## Builtin Symbol Initialization Cleanup
+
+- User pointed out that `register_builtins()` was being called during every `Theory` setup even though these heads are universal pychete symbols.
+- Confirmed the builtins are process-global cached `SymbolStore` heads, not theory-owned metadata.
+- Moved eager builtin registration to package symbol-store initialization:
+  - `src/pychete/symbols.py` now calls `s.register_builtins()` immediately after creating the process-global `s`.
+  - Removed redundant `s.register_builtins()` calls from `Theory.__init__`, `Theory._restore_symbol_manifest`, `Theory.from_json_obj`, and `expression_from_canonical`.
+- Added a regression that monkeypatches `s.register_builtins` to fail and verifies `Theory(...)` construction no longer calls it.
+- Eager registration made a LaTeX pretty-printer test expose unstable Symbolica commutative factor ordering for conjugate couplings, so the coefficient-factor printer now uses canonical coupling sort keys and prints barred coupling factors before the corresponding unbarred factor.
+- Verified direct import behavior with:
+  `source "$HOME/.bashrc" && PYTHONPATH=src dependencies/.venv/bin/python - <<'PY' ... PY`
+- Verified focused definitions/model tests with:
+  `source "$HOME/.bashrc" && PYTHONPATH=src dependencies/.venv/bin/python -m pytest tests/unit/definitions tests/integration/models -q`
+- Verified whitespace with:
+  `git diff --check`
+- Verified full suite with:
+  `source "$HOME/.bashrc" && PYTHONPATH=src dependencies/.venv/bin/python -m pytest tests`
+- Current result after builtin initialization cleanup: 126 passed, 1 skipped.
+
+## Field Adjoint/Transpose Representation Assessment
+
+- User raised the question whether `Bar(Field(...))` and especially `Transp(Bar(Field(...)))` should be replaced by a cleaner `Field(...)` representation carrying orientation/conjugation flags.
+- Quick source survey:
+  - current `Field` shape is `Field(label, type, InternalIndices(...), DerivativeIndices(...))`;
+  - `Bar(Field(...))` is used by field patterns, EOM/free-Lagrangian construction, functional derivatives, EFT counting, spin-chain classification, pretty printing, MatchingContext dofs, and Matchete fixture translators;
+  - hybrid charge-conjugate fermion dofs currently use explicit wrapper structures like `NCM(DiracProduct(GammaCC), Transp(Bar(Field(...))))` to match Matchete-compatible fluctuation variables.
+- Architectural conclusion:
+  - moving field adjoint/transpose state into the field atom is likely cleaner for pychete's canonical internal representation;
+  - it is a schema migration touching serialization, fixtures, pattern helpers, spinor helpers, and Matchete translation boundaries;
+  - the safest path is to introduce field-state helpers and an explicit migration layer first, then update internals gradually while keeping import/export compatibility.
+
+## Field And Coupling Form Redesign
+
+- Implementation request accepted for a breaking schema migration:
+  - `Field(label, type, form, internal_indices, derivative_indices)`;
+  - `Coupling(label, form, internal_indices, eft_order)`;
+  - form atoms `Normal`, `Barred`, `Transposed`, and `BarTransposed`.
+- Important scope decisions:
+  - fermion fields may use all four forms;
+  - non-fermion fields may use only `Normal`/`Barred`;
+  - couplings may use only `Normal`/`Barred`;
+  - `Bar`/`Transp` remain expression-level operations but canonical atom behavior is implemented through `bar_expr(...)` and `transpose_expr(...)`;
+  - this is a breaking canonical-string/checkpoint migration with no legacy upgrader.
+- Initial implementation sequence:
+  - first layer was central form symbols and form-aware expression helpers;
+  - next layers were constructors/printing, spinor operations, functional derivatives, matching context, then fixtures/tests.
+
+## Field And Coupling Form Redesign Implemented
+
+- Added central form atoms and wildcards:
+  - `Normal`, `Barred`, `Transposed`, `BarTransposed`;
+  - `FieldFormWildcard`, `CouplingFormWildcard`.
+- Migrated canonical atom construction:
+  - fields are now `Field(label, type, form, internal_indices, derivative_indices)`;
+  - couplings are now `Coupling(label, form, internal_indices, eft_order)`;
+  - `FieldHandle.__call__`, `FieldDefinition.expr`, `CouplingHandle.__call__`, and `CouplingDefinition.expr` accept `form=...` with `s.Normal` defaults;
+  - `Theory` validation rejects old field/coupling arities and rejects invalid direct forms.
+- Added form-aware expression helpers:
+  - `field_pattern(label=None, form=None)` and `coupling_pattern(label=None, form=None)`;
+  - `field_form`, `field_indices`, `field_is_barred`, `field_is_transposed`, `field_with_form`, and updated derivative helpers;
+  - `coupling_label`, `coupling_form`, `coupling_indices`, `coupling_order`, `coupling_is_barred`, and `coupling_with_form`.
+- Reworked expression-level operations:
+  - `bar_expr(...)` now acts directly on field/coupling forms using theory metadata;
+  - `transpose_expr(...)` is public and toggles only fermion field orientation, while reversing ordered products/Dirac products as before;
+  - non-fermion fields and couplings are transpose-invariant.
+- Important correction from validation:
+  - even for self-conjugate fermions, `Barred` is retained as a distinct canonical form because it represents the Dirac row endpoint, not merely a gauge/global conjugation state;
+  - self-conjugate canonicalization remains appropriate for non-fermion barred fields and barred couplings, and transpose state is fermion-only.
+- Migrated internals to consume canonical forms:
+  - EFT counting sees all field forms and reads coupling order from the new fourth coupling argument;
+  - spin-chain endpoint logic treats fermion `Barred` as left-row and `Normal` as right-column;
+  - hybrid charge-conjugate fluctuation variables use fermion `BarTransposed`/`Transposed` atoms instead of nested `Transp(Bar(Field(...)))`;
+  - functional derivatives vary fields by label, form, and derivative slots;
+  - U(1) gauge-derivative expansion uses the barred bit for charge sign and ignores transpose orientation;
+  - matching/free-kinetic subtraction, tree matching, MatchingContext construction, Matchete fixture translation, and notebook outputs were migrated.
+- Bumped breaking schema versions:
+  - `Theory.schema_version` is now `3`;
+  - state schema version is now `4`;
+  - old four-argument `Field(...)` and three-argument `Coupling(...)` canonical shapes are not accepted.
+- Regenerated/updated validation artifacts:
+  - `tests/fixtures/matchete/vlf_matching_context.json` now uses canonical pychete form atoms;
+  - VLF and heavy-scalar tree tests use form-aware barred fields;
+  - Matchete `$Xsubs` test translation maps Matchete `Bar`/`Transp` wrappers to pychete form atoms;
+  - `examples/scalar_theory_playground.ipynb` no longer shows old canonical field/coupling shapes.
+- Added/updated regressions for:
+  - construction and invalid-form rejection;
+  - old atom-shape schema rejection;
+  - builtin form printing;
+  - canonical strings and pretty printing;
+  - `bar_expr(...)`/`transpose_expr(...)` semantics;
+  - NCM/Dirac chain reversal with form-aware endpoints;
+  - scalar/fermion/Yukawa functional derivatives;
+  - tree-level VLF matching and VLF MatchingContext parity.
+- Source hygiene:
+  - `src/pychete` scan found no VLF-specific hooks:
+    `rg -n "VLF_toy_model|_vlf|required_fields|required_couplings|hFermion-lScalar-lScalar|_charged_fermion_gauge_xterms|_charged_scalar_gauge_xterms|_gauge_connection_fluctuation_operators" src/pychete || true`
+  - old canonical field/coupling shapes remain only in the explicit schema-rejection regression test.
+- Verification:
+  - `git diff --check`
+  - `source "$HOME/.bashrc" && PYTHONPATH=src dependencies/.venv/bin/python -m pytest tests`
+  - Current result: `127 passed, 1 skipped`.
+
+## Removed Redundant Bar Field Pattern Helper
+
+- Removed `bar_field_pattern(...)` from `expr.py`.
+- Replaced all source call sites with explicit `field_pattern(..., form=s.Barred)`:
+  - functional-derivative barred-field protection;
+  - tree-matching heavy conjugate field zeroing;
+  - tree-matching heavy conjugate field replacement.
+- Kept the public/internal vocabulary aligned with the new canonical form slot:
+  barred-field matching is now expressed as a normal field pattern with the
+  `Barred` form, not as a separate helper.

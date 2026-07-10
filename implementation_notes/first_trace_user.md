@@ -79,6 +79,47 @@ At implementation start, create and maintain:
 - The public pychete model remains field/bar oriented, while internal fermion trace validation may use Matchete-compatible charge-conjugate spinor objects.
 - General Lie-group abstractions remain group-agnostic; U(1) is fully supported for VLF, and non-Abelian/color-specific shortcuts are not introduced.
 
+## Builtin Symbol Initialization Prompt
+
+I'm wondering about the function regeister_builtins(). This seems to be called in the in process of setting up each theory, but the symbols generated this way are universal to pytchete. It might be more appropriate to setup this symbols during package initialization.
+
+## Field Adjoint/Transpose Representation Prompt
+
+Next, I'm wondering about using `Bar(Field(...))` as a representation of conjugated or Dirac bared fields. Or even worse `Transp(Bar(Field(...)))`. Perhaps a cleaner solution is to have an extra argument in `Field` track whether the field is bared, transposed or even both.
+
+## Field And Coupling Form Redesign Implementation Request
+
+PLEASE IMPLEMENT THIS PLAN:
+
+# Field And Coupling Form Redesign
+
+Redesign pychete's canonical atom schema so conjugation state lives directly on fields and couplings, while fermion Dirac row/column orientation is represented only for fermion fields.
+
+Canonical shapes:
+
+```text
+Field(label, type, form, internal_indices, derivative_indices)
+Coupling(label, form, internal_indices, eft_order)
+```
+
+Form atoms:
+
+```text
+Normal
+Barred
+Transposed
+BarTransposed
+```
+
+Allowed forms:
+- Fermion fields: all four forms.
+- Non-fermion fields: `Normal`, `Barred` only.
+- Couplings: `Normal`, `Barred` only.
+
+`Bar(...)` and `Transp(...)` remain expression-level operations. When they act on fields/couplings through `bar_expr(...)` or `transpose_expr(...)`, they directly return the correct canonical atom using field/coupling metadata.
+
+The migration is intentionally breaking: bump theory/state schema versions, do not load old four-argument `Field(...)` or three-argument `Coupling(...)` canonical strings, regenerate committed fixtures and notebook outputs, and keep Matchete compatibility at translation boundaries.
+
 ## Notebook Follow-Up
 
 Add the one-loop matching to the VLF section of the jupyter example notebook.
@@ -221,3 +262,185 @@ Success criteria:
 Why do we still have a `_charged_fermion_gauge_xterms` in `one_loop.py`? This doesn't sound generic at all
 
 That sounds reasonable. Get cracking with the correct implementation path.
+
+## Builtin Symbol Initialization Question
+
+I'm wondering about the function `regeister_builtins()`. This seems to be
+called in the in process of setting up each theory, but the symbols generated
+this way are universal to pytchete. It might be more appropriate to setup this
+symbols during package initialization.
+
+## Field/Bar Representation Question
+
+Next, I'm wondering about using `Bar( Field( ... ) )` as a representation of
+conjugated or Dirac bared fields. Or even worse
+`Transp(Bar(Field(...)))`. Perhaps a cleaner solution is to have an extra
+argument in `Field` track whether the field is bared, transposed or even both.
+
+## Field And Coupling Form Redesign Planning Request
+
+So the structure we should go with is
+
+```text
+Field(label, type, form, internal_indices, derivative_indices)
+```
+
+where form is an enum-like atom with four forms: `Normal`, `Barred`,
+`Transposed`, `BarTransposed`.
+
+As you say, `Transp` and `Bar` stick around as operations to be applied to
+expressions.
+
+The question is if we should also change the behavior of `Bar` on `Couplings`
+in a similar way.
+
+Make a careful plan for this redesign. And ask questions in case of doubts or
+larger architectural decisions.
+
+## Form Scope Clarification
+
+The plan seems a little unclear about `Transposed` and `BarTransposed`. These
+forms makes sense only for fermion fields, as it is a statement about Dirac
+algebra indices (column vs. row vector). Every other field and couplings is
+trivial w.r.t. barring.
+
+## Direct Bar/Transp Semantics Clarification
+
+"Self-conjugate fields/couplings canonicalize barred forms back to normal,
+preserving fermion transpose state where relevant."
+
+Maybe it is easier to simply check directly assign the action of `Bar` on
+fields/couplings to check whether they are self conjugate or not, rather than
+act uniformly on all objects and canonicalize afterwards?
+
+And the same with `Transp` acting on fields. Update the plan accordingly
+
+## Field And Coupling Form Redesign Implementation
+
+PLEASE IMPLEMENT THIS PLAN:
+
+# Field And Coupling Form Redesign
+
+## Summary
+
+Redesign pychete's canonical atom schema so conjugation state lives directly on
+fields and couplings, while fermion Dirac row/column orientation is represented
+only for fermion fields.
+
+Canonical shapes:
+
+```text
+Field(label, type, form, internal_indices, derivative_indices)
+Coupling(label, form, internal_indices, eft_order)
+```
+
+Form atoms:
+
+```text
+Normal
+Barred
+Transposed
+BarTransposed
+```
+
+Allowed forms:
+- Fermion fields: all four forms.
+- Non-fermion fields: `Normal`, `Barred` only.
+- Couplings: `Normal`, `Barred` only.
+
+`Bar(...)` and `Transp(...)` remain expression-level operations. When they act
+on fields/couplings through `bar_expr(...)` or `transpose_expr(...)`, they
+directly return the correct canonical atom using field/coupling metadata.
+
+## Key Changes
+
+- Add central form atoms and wildcards in `SymbolStore`; update printing,
+  serialization validation, and public exports for any helper APIs.
+- Update constructors:
+  - `FieldHandle.__call__(*indices, derivatives=(), form=s.Normal)`.
+  - `CouplingHandle.__call__(*indices, form=s.Normal)`.
+  - `FieldDefinition.expr(...)` and `CouplingDefinition.expr(...)` mirror these
+    defaults.
+  - Reject invalid direct forms: transposed forms are valid only for fermion
+    fields; couplings cannot be transposed.
+- Add form-aware helpers:
+  - `field_pattern(label=None, form=None)`, `bar_field_pattern(...)`,
+    `coupling_pattern(label=None, form=None)`.
+  - `field_form`, `field_is_barred`, `field_is_transposed`,
+    `field_with_form`, `field_with_derivatives`.
+  - `coupling_form`, `coupling_is_barred`, `coupling_with_form`.
+- Define direct `Bar` semantics:
+  - For self-conjugate fields/couplings, `bar_expr(Normal)` returns `Normal`.
+  - For non-self-conjugate fields/couplings, `bar_expr(Normal)` returns
+    `Barred`.
+  - `bar_expr(Barred)` always returns `Normal`.
+  - For fermions, `bar_expr(Transposed)` returns `Transposed` if
+    self-conjugate, otherwise `BarTransposed`; `bar_expr(BarTransposed)`
+    returns `Transposed`.
+- Define direct `Transp` semantics:
+  - For fermion fields, `transpose_expr(Normal)` returns `Transposed`;
+    `transpose_expr(Transposed)` returns `Normal`;
+    `transpose_expr(Barred)` returns `BarTransposed`;
+    `transpose_expr(BarTransposed)` returns `Barred`.
+  - For non-fermion fields and couplings, `transpose_expr(...)` returns the atom
+    unchanged.
+  - For ordered products and Dirac products, `transpose_expr(...)` continues to
+    reverse order and transpose Dirac structures as appropriate.
+- Update internals to consume canonical forms:
+  - Functional derivatives vary fields by `(label, form, derivatives)`.
+  - Spin-chain endpoint logic treats fermion `Barred` as a left row endpoint and
+    fermion `Normal` as a right column endpoint.
+  - Hybrid charge-conjugate fluctuation variables use fermion
+    `BarTransposed`/`Transposed` atoms instead of `Transp(Bar(Field(...)))`.
+  - EFT counting, EOM solving, tree matching, MatchingContext construction,
+    gauge-derivative expansion, and Matchete fixture translation are migrated
+    to form-aware patterns.
+- Breaking migration:
+  - Bump theory/state schema versions.
+  - Do not load old four-argument `Field(...)` or three-argument
+    `Coupling(...)` canonical strings.
+  - Regenerate committed fixtures and notebook outputs containing canonical
+    pychete expressions.
+  - Keep Matchete compatibility at boundaries by translating Matchete-style
+    `Bar`/`Transp` wrappers into pychete form atoms.
+
+## Test Plan
+
+- Unit tests for field/coupling construction, allowed-form validation, direct
+  Bar/Transp semantics, canonical strings, printing, and public API docstrings.
+- Operation tests for `bar_expr(...)` and new `transpose_expr(...)`, including
+  self-conjugate fields/couplings, fermion row/column toggles, non-fermion
+  transpose identity, coupling conjugation, and `NCM` chain reversal.
+- Functional and matching tests:
+  - scalar, complex scalar, fermion, and Yukawa functional derivatives with
+    form-aware atoms.
+  - open-CD ordering unchanged.
+  - U(1) gauge variation uses the barred bit for charge sign and ignores
+    transpose state.
+  - tree-level VLF result remains physically unchanged after fixture
+    regeneration.
+  - VLF MatchingContext `$Xsubs` parity still passes after Matchete-to-pychete
+    fixture translation.
+- Regression/static tests:
+  - no model-specific code in `src/pychete`.
+  - no committed pychete canonical fixtures retain old
+    `Field(label,type,indices,derivatives)` or
+    `Coupling(label,indices,order)` shapes.
+  - full verification:
+    `source "$HOME/.bashrc" && PYTHONPATH=src dependencies/.venv/bin/python -m pytest tests`
+
+## Assumptions
+
+- Couplings are migrated to atom-level `Normal`/`Barred` forms.
+- `Bar` and `Transp` operations are metadata-aware for field/coupling atoms and
+  produce canonical final atoms directly.
+- Transpose is a fermion-field-only Dirac orientation concept.
+- This is a breaking canonical-string/checkpoint migration with no legacy
+  upgrader.
+- Direct construction uses `form=...`; expression-level code should prefer
+  `bar_expr(...)` and `transpose_expr(...)` for canonical operation behavior.
+
+## Remove Redundant Bar Field Pattern Helper
+
+`bar_field_pattern` seems now redundant. Get rid of it and just use
+`field_pattern` instead.

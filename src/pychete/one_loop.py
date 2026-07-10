@@ -9,10 +9,10 @@ from symbolica.core import AtomType
 
 from .eft import operator_dimension, series_eft
 from .expr import (
-    bar_field_pattern,
     derivative_indices_expr,
     field_pattern,
     field_strength_pattern,
+    field_with_form,
     internal_indices_expr,
     is_head,
     is_zero,
@@ -101,8 +101,7 @@ class FieldDegreeOfFreedom:
     def expr(self) -> Expression:
         """Build the Symbolica expression varied for this degree of freedom."""
 
-        field_expr = self.field.expr()
-        return s.Bar(field_expr) if self.conjugate else field_expr
+        return self.field.expr(form=s.Barred) if self.conjugate else self.field.expr()
 
     def _repr_latex_(self) -> str:
         return f"${latex_string(self.expr())}$"
@@ -292,15 +291,10 @@ def _field_dof_class(field: FieldDefinition) -> FieldDofClass:
 def _occurring_field_names(theory: Theory, lagrangian: Expression) -> tuple[str, ...]:
     labels: set[str] = set()
     field_pat = field_pattern()
-    bar_pat = bar_field_pattern()
     strength_pat = field_strength_pattern()
     label_to_name = {canonical_string(definition.label): name for name, definition in theory.fields.items()}
 
     for match in lagrangian.match(field_pat, s.FieldLabelWildcard.req_tag(SymbolRole.FIELD.value)):
-        name = label_to_name.get(canonical_string(match[s.FieldLabelWildcard]))
-        if name is not None:
-            labels.add(name)
-    for match in lagrangian.match(bar_pat, s.FieldLabelWildcard.req_tag(SymbolRole.FIELD.value)):
         name = label_to_name.get(canonical_string(match[s.FieldLabelWildcard]))
         if name is not None:
             labels.add(name)
@@ -500,11 +494,11 @@ def _fluctuation_pair_sign(left: FieldDegreeOfFreedom, right: FieldDegreeOfFreed
 
 
 def _fermion_cconj_expr(field_expr: Expression) -> Expression:
-    return ncm_expr(s.DiracProduct(s.GammaCC), s.Transp(s.Bar(field_expr)))
+    return ncm_expr(s.DiracProduct(s.GammaCC), field_with_form(field_expr, s.BarTransposed))
 
 
 def _fermion_bar_cconj_expr(field_expr: Expression) -> Expression:
-    return ncm_expr(s.Transp(field_expr), s.DiracProduct(s.GammaCC))
+    return ncm_expr(field_with_form(field_expr, s.Transposed), s.DiracProduct(s.GammaCC))
 
 
 def _vector_fluctuation_target(dof: FieldDegreeOfFreedom, slot: int) -> Expression:
@@ -518,7 +512,7 @@ def _right_fluctuation_target(dof: FieldDegreeOfFreedom) -> Expression:
     if dof.conjugate and bool(dof.field.type_expr == s.Fermion):
         return _fermion_cconj_expr(field_expr)
     if dof.conjugate:
-        return s.Bar(field_expr)
+        return dof.field.expr(form=s.Barred)
     return field_expr
 
 
@@ -531,8 +525,8 @@ def _left_fluctuation_target(dof: FieldDegreeOfFreedom) -> Expression:
     if dof.conjugate:
         return field_expr
     if bool(dof.field.type_expr == s.Fermion):
-        return s.Bar(field_expr)
-    return s.Bar(field_expr) if not dof.field.is_self_conjugate else field_expr
+        return dof.field.expr(form=s.Barred)
+    return dof.field.expr(form=s.Barred) if not dof.field.is_self_conjugate else field_expr
 
 
 def _split_fluctuation_terms(

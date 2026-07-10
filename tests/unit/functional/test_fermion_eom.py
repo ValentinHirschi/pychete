@@ -36,6 +36,6 @@ def test_fermion_functional_derivative_tracks_grassmann_sign_inside_ncm() -> Non
     psi = theory.field_handle("psi")
     heavy = theory.field_handle("Psi")
 
-    chain = ncm_expr(s.Bar(psi()), s.PR, heavy())
+    chain = ncm_expr(psi(form=s.Barred), s.PR, heavy())
 
-    assert_expr_equal(partial_functional_derivative(chain, heavy()), -ncm_expr(s.Bar(psi()), s.PR))
+    assert_expr_equal(partial_functional_derivative(chain, heavy()), -ncm_expr(psi(form=s.Barred), s.PR))

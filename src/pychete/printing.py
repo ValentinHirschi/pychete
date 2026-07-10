@@ -6,7 +6,7 @@ from typing import Any
 from symbolica import Expression, PrintMode
 from symbolica.core import AtomType
 
-from .serialization import _CANONICAL_PRINT_MODE, _CUSTOM_PRINT_MODE_KEY
+from .serialization import _CANONICAL_PRINT_MODE, _CUSTOM_PRINT_MODE_KEY, canonical_string
 from .symbols import SymbolDataKey, _SYMBOL_NAMESPACE
 
 
@@ -205,12 +205,41 @@ def _latex_derivative_prefix(derivatives: tuple[Expression, ...]) -> str:
     return "".join(pieces)
 
 
+def _field_form_is_barred(form: Expression) -> bool:
+    return _is_builtin_symbol(form, "Barred") or _is_builtin_symbol(form, "BarTransposed")
+
+
+def _field_form_is_transposed(form: Expression) -> bool:
+    return _is_builtin_symbol(form, "Transposed") or _is_builtin_symbol(form, "BarTransposed")
+
+
+def _apply_bar_display(base: str, mode: PrintMode) -> str:
+    if mode is PrintMode.Latex:
+        return rf"\bar{{{base}}}"
+    if mode is PrintMode.Mathematica:
+        return f"Bar[{base}]"
+    if mode is PrintMode.Typst:
+        return f"overline({base})"
+    return f"bar({base})"
+
+
+def _apply_transpose_display(base: str, mode: PrintMode) -> str:
+    if mode is PrintMode.Latex:
+        return rf"{base}^{{\mathrm{{T}}}}"
+    if mode is PrintMode.Mathematica:
+        return f"Transp[{base}]"
+    return f"transp({base})"
+
+
 def _latex_field_like(expr: Expression, *, barred: bool = False, extra_derivatives: tuple[Expression, ...] = ()) -> str:
     base = _latex_expr(expr[0])
-    if barred:
-        base = rf"\bar{{{base}}}"
-    body = _subscript(base, tuple(_latex_expr(index) for index in _list_items(expr[2])), PrintMode.Latex)
-    derivatives = extra_derivatives + _list_items(expr[3])
+    form = expr[2]
+    if barred or _field_form_is_barred(form):
+        base = _apply_bar_display(base, PrintMode.Latex)
+    if _field_form_is_transposed(form):
+        base = _apply_transpose_display(base, PrintMode.Latex)
+    body = _subscript(base, tuple(_latex_expr(index) for index in _list_items(expr[3])), PrintMode.Latex)
+    derivatives = extra_derivatives + _list_items(expr[4])
     return _latex_derivative_prefix(derivatives) + body
 
 
@@ -247,10 +276,13 @@ def print_user_symbol(expr: Expression, mode: PrintMode, **kwargs: Any) -> str |
 
 def _print_field_like(expr: Expression, mode: PrintMode, kwargs: dict[str, Any], *, barred: bool = False) -> str:
     base = _format_child(expr[0], mode, kwargs)
-    if barred and mode is PrintMode.Latex:
-        base = rf"\bar{{{base}}}"
-    indices = _format_list(expr[2], mode, kwargs)
-    derivatives = _format_list(expr[3], mode, kwargs)
+    form = expr[2]
+    if barred or _field_form_is_barred(form):
+        base = _apply_bar_display(base, mode)
+    if _field_form_is_transposed(form):
+        base = _apply_transpose_display(base, mode)
+    indices = _format_list(expr[3], mode, kwargs)
+    derivatives = _format_list(expr[4], mode, kwargs)
     return _derivative(_subscript(base, indices, mode), derivatives, mode)
 
 
@@ -259,7 +291,10 @@ def _print_field(expr: Expression, mode: PrintMode, kwargs: dict[str, Any]) -> s
 
 
 def _print_coupling(expr: Expression, mode: PrintMode, kwargs: dict[str, Any]) -> str:
-    return _subscript(_format_child(expr[0], mode, kwargs), _format_list(expr[1], mode, kwargs), mode)
+    base = _format_child(expr[0], mode, kwargs)
+    if _field_form_is_barred(expr[1]):
+        base = _apply_bar_display(base, mode)
+    return _subscript(base, _format_list(expr[2], mode, kwargs), mode)
 
 
 def _print_index(expr: Expression, mode: PrintMode, kwargs: dict[str, Any]) -> str:
@@ -334,13 +369,15 @@ def _print_lc_tensor(expr: Expression, mode: PrintMode, kwargs: dict[str, Any]) 
 
 def _is_fermion_field_endpoint(expr: Expression) -> bool:
     if _is_builtin_fn(expr, "Field"):
-        return _is_builtin_symbol(expr[1], "Fermion")
+        return _is_builtin_symbol(expr[1], "Fermion") and _is_builtin_symbol(expr[2], "Normal")
     if _is_builtin_fn(expr, "CD"):
         return _is_fermion_field_endpoint(expr[1])
     return False
 
 
 def _is_barred_fermion_endpoint(expr: Expression) -> bool:
+    if _is_builtin_fn(expr, "Field"):
+        return _is_builtin_symbol(expr[1], "Fermion") and _is_builtin_symbol(expr[2], "Barred")
     if _is_builtin_fn(expr, "Bar"):
         return _is_fermion_field_endpoint(expr[0])
     if _is_builtin_fn(expr, "CD"):
@@ -390,9 +427,23 @@ def _is_coupling_expr(expr: Expression) -> bool:
     return False
 
 
-def _factor_sort_key(item: tuple[int, Expression]) -> tuple[int, int]:
+def _coupling_factor_sort_key(expr: Expression) -> tuple[str, int] | None:
+    if _is_builtin_fn(expr, "Bar") and len(expr) == 1 and _is_coupling_expr(expr[0]):
+        return canonical_string(expr[0]), 0
+    if expr.get_type() is AtomType.Pow:
+        return _coupling_factor_sort_key(expr[0])
+    if _is_builtin_fn(expr, "Coupling"):
+        return canonical_string(expr), 1
+    return None
+
+
+def _factor_sort_key(item: tuple[int, Expression]) -> tuple[int, str, int, int]:
     original_index, factor = item
-    return (0 if _is_coupling_expr(factor) else 1, original_index)
+    coupling_key = _coupling_factor_sort_key(factor)
+    if coupling_key is not None:
+        base_key, conjugation_order = coupling_key
+        return (0, base_key, conjugation_order, original_index)
+    return (1, "", 0, original_index)
 
 
 def _negative_integer_power_parts(expr: Expression) -> tuple[Expression, int] | None:
@@ -519,7 +570,7 @@ def _latex_add(expr: Expression) -> str:
 
 
 def _field_has_derivatives(expr: Expression) -> bool:
-    return _is_builtin_fn(expr, "Field") and len(expr[3]) > 0
+    return _is_builtin_fn(expr, "Field") and len(expr[4]) > 0
 
 
 def _is_derivative_field_expr(expr: Expression) -> bool:
@@ -619,7 +670,10 @@ def _latex_expr(expr: Expression) -> str:
     if name == "Field":
         return _latex_field_like(expr)
     if name == "Coupling":
-        return _subscript(_latex_expr(expr[0]), tuple(_latex_expr(index) for index in _list_items(expr[1])), PrintMode.Latex)
+        base = _latex_expr(expr[0])
+        if _field_form_is_barred(expr[1]):
+            base = _apply_bar_display(base, PrintMode.Latex)
+        return _subscript(base, tuple(_latex_expr(index) for index in _list_items(expr[2])), PrintMode.Latex)
     if name == "Index":
         return _print_index(expr, PrintMode.Latex, {})
     if name == "dummy_index":
@@ -720,6 +774,10 @@ _BUILTIN_VARIABLE_PRINT_NAMES: dict[str, dict[str, str]] = {
         "Vector": "Vector",
         "Ghost": "Ghost",
         "AntiGhost": "AntiGhost",
+        "Normal": "Normal",
+        "Barred": "Barred",
+        "Transposed": "Transposed",
+        "BarTransposed": "BarTransposed",
         "Lorentz": "Lorentz",
         "SpacetimeDimension": "d",
         "DimRegEpsilon": "epsilon",
@@ -752,6 +810,10 @@ _BUILTIN_VARIABLE_PRINT_NAMES: dict[str, dict[str, str]] = {
         "Vector": "Vector",
         "Ghost": "Ghost",
         "AntiGhost": "AntiGhost",
+        "Normal": "Normal",
+        "Barred": "Barred",
+        "Transposed": "Transposed",
+        "BarTransposed": "BarTransposed",
         "Lorentz": "Lorentz",
         "SpacetimeDimension": "d",
         "DimRegEpsilon": "epsilon",
@@ -784,6 +846,10 @@ _BUILTIN_VARIABLE_PRINT_NAMES: dict[str, dict[str, str]] = {
         "Vector": "Vector",
         "Ghost": "Ghost",
         "AntiGhost": "AntiGhost",
+        "Normal": "Normal",
+        "Barred": "Barred",
+        "Transposed": "Transposed",
+        "BarTransposed": "BarTransposed",
         "Lorentz": "Lorentz",
         "SpacetimeDimension": "d",
         "DimRegEpsilon": r"\[Epsilon]",
@@ -816,6 +882,10 @@ _BUILTIN_VARIABLE_PRINT_NAMES: dict[str, dict[str, str]] = {
         "Vector": r"\mathrm{Vector}",
         "Ghost": r"\mathrm{Ghost}",
         "AntiGhost": r"\mathrm{AntiGhost}",
+        "Normal": r"\mathrm{Normal}",
+        "Barred": r"\mathrm{Barred}",
+        "Transposed": r"\mathrm{Transposed}",
+        "BarTransposed": r"\mathrm{BarTransposed}",
         "Lorentz": r"\mathrm{Lorentz}",
         "SpacetimeDimension": "d",
         "DimRegEpsilon": r"\epsilon",
@@ -848,6 +918,10 @@ _BUILTIN_VARIABLE_PRINT_NAMES: dict[str, dict[str, str]] = {
         "Vector": "Vector",
         "Ghost": "Ghost",
         "AntiGhost": "AntiGhost",
+        "Normal": "Normal",
+        "Barred": "Barred",
+        "Transposed": "Transposed",
+        "BarTransposed": "BarTransposed",
         "Lorentz": "Lorentz",
         "SpacetimeDimension": "d",
         "DimRegEpsilon": "epsilon",

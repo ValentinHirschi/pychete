@@ -37,7 +37,4 @@ def canonical_string(expr: Expression, *, show_namespaces: bool = True) -> str:
 def expression_from_canonical(text: str) -> Expression:
     """Parse an expression produced by ``canonical_string``."""
 
-    from .symbols import s
-
-    s.register_builtins()
     return Expression.parse(text)

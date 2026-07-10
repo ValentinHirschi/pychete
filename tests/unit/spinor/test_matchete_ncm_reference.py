@@ -46,18 +46,18 @@ def _ncm_reference_theory():
 def test_matchete_ncm_extract_scalar_from_spin_chain() -> None:
     _, _, _, psi_l, psi_r, phi, _, _, _, _ = _ncm_reference_theory()
 
-    expr = ncm_expr(s.Bar(psi_l()), phi(), psi_r())
+    expr = ncm_expr(psi_l(form=s.Barred), phi(), psi_r())
 
-    assert_expr_equal(expr, phi() * ncm_expr(s.Bar(psi_l()), psi_r()))
+    assert_expr_equal(expr, phi() * ncm_expr(psi_l(form=s.Barred), psi_r()))
 
 
 def test_matchete_ncm_extract_derivative_scalar_from_spin_chain() -> None:
     _, psi_m, _, psi_l, _, phi, _, mu, _, _ = _ncm_reference_theory()
 
-    expr = ncm_expr(s.Bar(psi_l()), s.Gamma(mu), Expression.I * s.CD(mu, phi()), psi_l())
+    expr = ncm_expr(psi_l(form=s.Barred), s.Gamma(mu), Expression.I * s.CD(mu, phi()), psi_l())
 
-    assert_expr_equal(expr, Expression.I * s.CD(mu, phi()) * ncm_expr(s.Bar(psi_l()), s.Gamma(mu), psi_l()))
-    assert not is_left_open_spin_chain(s.Bar(psi_m(derivatives=[mu])))
+    assert_expr_equal(expr, Expression.I * s.CD(mu, phi()) * ncm_expr(psi_l(form=s.Barred), s.Gamma(mu), psi_l()))
+    assert not is_left_open_spin_chain(psi_m(derivatives=[mu], form=s.Barred))
 
 
 def test_matchete_ncm_contraction_of_spinors_1() -> None:
@@ -65,12 +65,12 @@ def test_matchete_ncm_contraction_of_spinors_1() -> None:
 
     expr = normalize_ncm(
         s.NCM(
-            s.Bar(psi_d()),
-            s.NCM(s.Gamma(mu), s.Bar(psi_m()), s.Gamma(mu), psi_m()),
+            psi_d(form=s.Barred),
+            s.NCM(s.Gamma(mu), psi_m(form=s.Barred), s.Gamma(mu), psi_m()),
             psi_d(),
         )
     )
-    expected = ncm_expr(s.Bar(psi_d()), s.Gamma(mu), psi_d()) * ncm_expr(s.Bar(psi_m()), s.Gamma(mu), psi_m())
+    expected = ncm_expr(psi_d(form=s.Barred), s.Gamma(mu), psi_d()) * ncm_expr(psi_m(form=s.Barred), s.Gamma(mu), psi_m())
 
     assert_expr_equal(expr, expected)
 
@@ -80,12 +80,12 @@ def test_matchete_ncm_contraction_of_spinors_2() -> None:
 
     expr = normalize_ncm(
         s.NCM(
-            s.Bar(psi_d()),
-            s.NCM(s.Gamma(mu), gamma5, s.Bar(psi_m()), s.Gamma(mu), psi_m()),
+            psi_d(form=s.Barred),
+            s.NCM(s.Gamma(mu), gamma5, psi_m(form=s.Barred), s.Gamma(mu), psi_m()),
             psi_d(),
         )
     )
-    expected = ncm_expr(s.Bar(psi_d()), s.Gamma(mu), gamma5, psi_d()) * ncm_expr(s.Bar(psi_m()), s.Gamma(mu), psi_m())
+    expected = ncm_expr(psi_d(form=s.Barred), s.Gamma(mu), gamma5, psi_d()) * ncm_expr(psi_m(form=s.Barred), s.Gamma(mu), psi_m())
 
     assert_expr_equal(expr, expected)
 
@@ -95,12 +95,12 @@ def test_matchete_ncm_contraction_of_spinors_3() -> None:
 
     expr = normalize_ncm(
         s.NCM(
-            s.Bar(psi_l()),
-            coupling_m() * s.NCM(s.Bar(psi_m()), s.Gamma(mu), psi_m()),
+            psi_l(form=s.Barred),
+            coupling_m() * s.NCM(psi_m(form=s.Barred), s.Gamma(mu), psi_m()),
             psi_r(),
         )
     )
-    expected = coupling_m() * ncm_expr(s.Bar(psi_l()), psi_r()) * ncm_expr(s.Bar(psi_m()), s.Gamma(mu), psi_m())
+    expected = coupling_m() * ncm_expr(psi_l(form=s.Barred), psi_r()) * ncm_expr(psi_m(form=s.Barred), s.Gamma(mu), psi_m())
 
     assert_expr_equal(expr, expected)
 
@@ -108,32 +108,32 @@ def test_matchete_ncm_contraction_of_spinors_3() -> None:
 def test_matchete_ncm_lopen_spin_chain_predicates() -> None:
     _, psi_m, _, _, _, _, _, mu, _, _ = _ncm_reference_theory()
 
-    assert not is_left_open_spin_chain(ncm_expr(s.Bar(psi_m()), s.Gamma(mu), psi_m()))
+    assert not is_left_open_spin_chain(ncm_expr(psi_m(form=s.Barred), s.Gamma(mu), psi_m()))
     assert is_left_open_spin_chain(ncm_expr(s.Gamma(mu), psi_m()))
-    assert not is_left_open_spin_chain(ncm_expr(s.Bar(psi_m()), s.Gamma(mu)))
+    assert not is_left_open_spin_chain(ncm_expr(psi_m(form=s.Barred), s.Gamma(mu)))
     assert is_left_open_spin_chain(s.Gamma(mu))
     assert is_left_open_spin_chain(psi_m())
-    assert not is_left_open_spin_chain(s.Bar(psi_m()))
-    assert not is_left_open_spin_chain(s.Bar(psi_m(derivatives=[mu])))
+    assert not is_left_open_spin_chain(psi_m(form=s.Barred))
+    assert not is_left_open_spin_chain(psi_m(derivatives=[mu], form=s.Barred))
 
 
 def test_matchete_ncm_ropen_spin_chain_predicates() -> None:
     _, psi_m, _, _, _, _, _, mu, _, gamma5 = _ncm_reference_theory()
 
-    assert not is_right_open_spin_chain(ncm_expr(s.Bar(psi_m()), s.Gamma(mu), psi_m()))
+    assert not is_right_open_spin_chain(ncm_expr(psi_m(form=s.Barred), s.Gamma(mu), psi_m()))
     assert not is_right_open_spin_chain(ncm_expr(s.Gamma(mu), psi_m()))
-    assert is_right_open_spin_chain(ncm_expr(s.Bar(psi_m()), s.Gamma(mu)))
+    assert is_right_open_spin_chain(ncm_expr(psi_m(form=s.Barred), s.Gamma(mu)))
     assert is_right_open_spin_chain(ncm_expr(s.Gamma(mu), gamma5))
     assert not is_right_open_spin_chain(psi_m())
-    assert is_right_open_spin_chain(s.Bar(psi_m()))
-    assert is_right_open_spin_chain(s.Bar(psi_m(derivatives=[mu])))
+    assert is_right_open_spin_chain(psi_m(form=s.Barred))
+    assert is_right_open_spin_chain(psi_m(derivatives=[mu], form=s.Barred))
 
 
 def test_matchete_ncm_closed_spin_chain_predicates() -> None:
     _, psi_m, _, _, _, phi, _, mu, _, _ = _ncm_reference_theory()
 
-    assert is_closed_spin_chain(ncm_expr(s.Bar(psi_m()), s.Gamma(mu), psi_m()))
-    assert not is_closed_spin_chain(ncm_expr(s.Bar(psi_m()), s.Gamma(mu)))
+    assert is_closed_spin_chain(ncm_expr(psi_m(form=s.Barred), s.Gamma(mu), psi_m()))
+    assert not is_closed_spin_chain(ncm_expr(psi_m(form=s.Barred), s.Gamma(mu)))
     assert not is_closed_spin_chain(psi_m())
     assert not is_closed_spin_chain(phi())
 
@@ -141,8 +141,8 @@ def test_matchete_ncm_closed_spin_chain_predicates() -> None:
 def test_matchete_ncm_canonize_spinor_lines_nothing_cases_in_current_scope() -> None:
     _, psi_m, _, psi_l, psi_r, _, _, mu, nu, _ = _ncm_reference_theory()
 
-    closed = ncm_expr(s.Bar(psi_l()), s.Gamma(mu, nu), psi_r())
-    reversed_open = ncm_expr(psi_m(), s.Bar(psi_r()))
+    closed = ncm_expr(psi_l(form=s.Barred), s.Gamma(mu, nu), psi_r())
+    reversed_open = ncm_expr(psi_m(), psi_r(form=s.Barred))
     left_open = ncm_expr(s.Gamma(mu, nu), s.PL, psi_m())
 
     assert_expr_equal(normalize_ncm(closed), closed)

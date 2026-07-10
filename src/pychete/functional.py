@@ -7,16 +7,19 @@ from symbolica.core import AtomType
 
 from .expr import (
     args,
-    bar_field_pattern,
     cd_pattern,
     derivative_indices_expr,
     factors,
     field_derivatives,
+    field_form,
+    field_indices,
+    field_is_barred,
+    field_is_transposed,
     field_label,
     field_pattern,
     field_type,
     field_with_derivatives,
-    is_bar_field,
+    field_with_form,
     is_head,
     is_zero,
     list_items,
@@ -101,7 +104,9 @@ def _indexed_vector_target(target_field: Expression) -> _IndexedVectorTarget | N
         return None
     if not is_head(field_type(target_field), s.Vector):
         return None
-    indices = list_items(target_field[2])
+    if not bool(field_form(target_field) == s.Normal):
+        return None
+    indices = field_indices(target_field)
     if len(indices) != 1 or len(field_derivatives(target_field)) != 0:
         return None
     return _IndexedVectorTarget(label=field_label(target_field), type_expr=field_type(target_field), index=indices[0])
@@ -124,12 +129,13 @@ def _hybrid_fermion_target(target: Expression) -> _HybridFermionTarget | None:
     first_dirac = _dirac_product_items(first)
     second_dirac = _dirac_product_items(second)
 
-    if first_dirac == (s.GammaCC,) and _is_transp(second) and is_barred_fermion(second[0]):
-        field = second[0][0]
-        return _HybridFermionTarget(kind="cconj", field=field, underlying=s.Bar(field))
+    if first_dirac == (s.GammaCC,) and is_head(second, s.Field) and bool(field_type(second) == s.Fermion) and bool(field_form(second) == s.BarTransposed):
+        field = field_with_form(second, s.Normal)
+        return _HybridFermionTarget(kind="cconj", field=field, underlying=field_with_form(field, s.Barred))
 
-    if _is_transp(first) and is_fermion_field(first[0]) and second_dirac == (s.GammaCC,):
-        return _HybridFermionTarget(kind="bar_cconj", field=first[0], underlying=first[0])
+    if is_head(first, s.Field) and bool(field_type(first) == s.Fermion) and bool(field_form(first) == s.Transposed) and second_dirac == (s.GammaCC,):
+        field = field_with_form(first, s.Normal)
+        return _HybridFermionTarget(kind="bar_cconj", field=field, underlying=field)
 
     return None
 
@@ -143,8 +149,15 @@ def _transpose_ordered_factor(expr: Expression) -> Expression:
         return expr
     if _is_transp(expr):
         return expr[0]
-    if is_fermion_field(expr) or is_barred_fermion(expr):
-        return s.Transp(expr)
+    if is_head(expr, s.Field) and bool(field_type(expr) == s.Fermion):
+        if bool(field_form(expr) == s.Normal):
+            return field_with_form(expr, s.Transposed)
+        if bool(field_form(expr) == s.Barred):
+            return field_with_form(expr, s.BarTransposed)
+        if bool(field_form(expr) == s.Transposed):
+            return field_with_form(expr, s.Normal)
+        if bool(field_form(expr) == s.BarTransposed):
+            return field_with_form(expr, s.Barred)
     if is_head(expr, s.NCM):
         return ncm_expr(*(_transpose_ordered_factor(expr[index]) for index in range(len(expr) - 1, -1, -1)))
     return expr
@@ -222,7 +235,7 @@ def _cconj_transposed_bar_variation_items(items: tuple[Expression, ...], index: 
 def _partial_hybrid_functional_derivative(lagrangian: Expression, target: _HybridFermionTarget) -> Expression:
     ncm_pat = s.NCM(s.NCMInnerWildcard)
     func_ncm_pat = s.FuncNCM(s.NCMInnerWildcard)
-    transposed_underlying = s.Transp(target.underlying) if target.kind == "cconj" else None
+    transposed_underlying = field_with_form(target.field, s.BarTransposed) if target.kind == "cconj" else None
 
     def contains_target(item: Expression) -> bool:
         if bool(item == target.underlying):
@@ -242,7 +255,7 @@ def _partial_hybrid_functional_derivative(lagrangian: Expression, target: _Hybri
         for index, item in enumerate(items):
             if bool(item == target.underlying):
                 derivative = derivative + _hybrid_target_variation_items(items, index, target)
-            elif target.kind == "cconj" and _is_transp(item) and bool(item[0] == target.underlying):
+            elif target.kind == "cconj" and bool(item == transposed_underlying):
                 derivative = derivative + _cconj_transposed_bar_variation_items(items, index)
         builder = func_ncm_expr if functional else ncm_expr
         return builder(*items) + s.FunctionalVariationParameter * derivative
@@ -273,7 +286,9 @@ def _matching_indexed_vector(expr: Expression, target: _IndexedVectorTarget) -> 
         return None
     if not bool(field_label(expr) == target.label) or not bool(field_type(expr) == target.type_expr):
         return None
-    indices = list_items(expr[2])
+    if not bool(field_form(expr) == s.Normal):
+        return None
+    indices = field_indices(expr)
     if len(indices) != 1 or len(field_derivatives(expr)) != 0:
         return None
     return indices[0]
@@ -326,7 +341,6 @@ def _partial_indexed_vector_functional_derivative(lagrangian: Expression, target
 
 def _cd_variation_replacements(index: Expression) -> tuple[Replacement, ...]:
     field_pat = field_pattern()
-    bar_pat = bar_field_pattern()
     cd_pat = cd_pattern()
 
     def field_variation(match: dict[Expression, Expression]) -> Expression:
@@ -334,20 +348,9 @@ def _cd_variation_replacements(index: Expression) -> tuple[Replacement, ...]:
         derivative = s.Field(
             match[s.FieldLabelWildcard],
             match[s.FieldTypeWildcard],
+            match[s.FieldFormWildcard],
             match[s.FieldIndicesWildcard],
             derivative_indices_expr(*list_items(match[s.FieldDerivativesWildcard]), index),
-        )
-        return matched + s.CDVariationParameter * derivative
-
-    def bar_variation(match: dict[Expression, Expression]) -> Expression:
-        matched = bar_pat.replace_wildcards(match)
-        derivative = s.Bar(
-            s.Field(
-                match[s.FieldLabelWildcard],
-                match[s.FieldTypeWildcard],
-                match[s.FieldIndicesWildcard],
-                derivative_indices_expr(*list_items(match[s.FieldDerivativesWildcard]), index),
-            )
         )
         return matched + s.CDVariationParameter * derivative
 
@@ -360,7 +363,6 @@ def _cd_variation_replacements(index: Expression) -> tuple[Replacement, ...]:
     field_label_is_tagged = s.FieldLabelWildcard.req_tag(SymbolRole.FIELD.value)
     return (
         Replacement(cd_pat, cd_variation),
-        Replacement(bar_pat, bar_variation, field_label_is_tagged),
         Replacement(field_pat, field_variation, field_label_is_tagged),
     )
 
@@ -408,7 +410,7 @@ def _shift_covariant_derivatives(
     conjugate: bool,
 ) -> Expression:
     if not derivatives:
-        return s.Bar(field) if conjugate else field
+        return field
 
     index = derivatives[0]
     inner = _shift_covariant_derivatives(
@@ -435,10 +437,9 @@ def expand_vector_fluctuations(theory: Theory, expr: Expression, vector_target: 
     _, group_symbol, vector = group_info
 
     field_pat = field_pattern()
-    bar_pat = bar_field_pattern()
 
-    def shifted_field(match: dict[Expression, Expression], *, conjugate: bool) -> Expression:
-        matched = (bar_pat if conjugate else field_pat).replace_wildcards(match)
+    def shifted_field(match: dict[Expression, Expression]) -> Expression:
+        matched = field_pat.replace_wildcards(match)
         derivatives = list_items(match[s.FieldDerivativesWildcard])
         if not derivatives:
             return matched
@@ -451,6 +452,7 @@ def expand_vector_fluctuations(theory: Theory, expr: Expression, vector_target: 
         base = s.Field(
             match[s.FieldLabelWildcard],
             match[s.FieldTypeWildcard],
+            match[s.FieldFormWildcard],
             match[s.FieldIndicesWildcard],
             derivative_indices_expr(),
         )
@@ -459,12 +461,11 @@ def expand_vector_fluctuations(theory: Theory, expr: Expression, vector_target: 
             field=base,
             charge=charge,
             vector=vector,
-            conjugate=conjugate,
+            conjugate=field_is_barred(base),
         )
 
     tagged_field = s.FieldLabelWildcard.req_tag(SymbolRole.FIELD.value)
-    expanded = expr.replace(bar_pat, lambda match: shifted_field(match, conjugate=True), tagged_field)
-    expanded = expanded.replace(field_pat, lambda match: shifted_field(match, conjugate=False), tagged_field)
+    expanded = expr.replace(field_pat, shifted_field, tagged_field)
     return _normalize_functional_expression(expanded.expand())
 
 
@@ -476,8 +477,6 @@ def _release_background_cds(expr: Expression) -> Expression:
         body = match[s.CDBodyWildcard]
         if is_head(body, s.Field):
             return field_with_derivatives(body, (*field_derivatives(body), index))
-        if is_bar_field(body):
-            return s.Bar(field_with_derivatives(body[0], (*field_derivatives(body[0]), index)))
         return s.CD(index, body)
 
     return _normalize_functional_expression(expr.replace(pattern, replacement, repeat=True, bottom_up=True).expand())
@@ -524,15 +523,15 @@ def partial_functional_derivative(lagrangian: Expression, target_field: Expressi
 
     target_replacement = Replacement(target_field, target_field + s.FunctionalVariationParameter)
     bar_protector = Replacement(
-        bar_field_pattern(),
-        bar_field_pattern(),
+        field_pattern(form=s.Barred),
+        field_pattern(form=s.Barred),
         s.FieldLabelWildcard.req_tag(SymbolRole.FIELD.value),
     )
     ncm_replacement = Replacement(ncm_pat, ncm_variation, ncm_target_restriction(target_field))
     func_ncm_replacement = Replacement(func_ncm_pat, func_ncm_variation, ncm_target_restriction(target_field))
     replacements = (
         [func_ncm_replacement, ncm_replacement, target_replacement, bar_protector]
-        if bool(target_field.matches(bar_field_pattern(), partial=False))
+        if bool(target_field.matches(field_pattern(form=s.Barred), partial=False))
         else [func_ncm_replacement, ncm_replacement, bar_protector, target_replacement]
         if is_fermionic_target(target_field)
         else [func_ncm_replacement, ncm_replacement, bar_protector, target_replacement]
@@ -545,17 +544,15 @@ def partial_functional_derivative(lagrangian: Expression, target_field: Expressi
     )
 
 
-def _field_derivative_sets(lagrangian: Expression, label: Expression, *, barred: bool) -> set[tuple[Expression, ...]]:
-    pattern = bar_field_pattern(label) if barred else field_pattern(label)
+def _field_derivative_sets(lagrangian: Expression, label: Expression, *, form: Expression) -> set[tuple[Expression, ...]]:
+    pattern = field_pattern(label, form=form)
     return {list_items(match[s.FieldDerivativesWildcard]) for match in lagrangian.match(pattern)}
 
 
 def _target_field_and_barred(target_field: Expression) -> tuple[Expression, bool]:
-    if is_bar_field(target_field):
-        return target_field[0], True
     if is_head(target_field, s.Field):
-        return target_field, False
-    raise ValueError(f"Expected field or barred field target, got {canonical_string(target_field)}")
+        return target_field, field_is_barred(target_field)
+    raise ValueError(f"Expected Field target, got {canonical_string(target_field)}")
 
 
 def functional_derivative_operator(lagrangian: Expression, target_field: Expression) -> Expression:
@@ -573,15 +570,13 @@ def functional_derivative_operator(lagrangian: Expression, target_field: Express
     if (hybrid_target := _hybrid_fermion_target(target_field)) is not None:
         return _partial_hybrid_functional_derivative(lagrangian, hybrid_target)
 
-    base, barred = _target_field_and_barred(target_field)
-    derivative_sets = _field_derivative_sets(lagrangian, base[0], barred=barred)
+    base, _ = _target_field_and_barred(target_field)
+    derivative_sets = _field_derivative_sets(lagrangian, base[0], form=field_form(base))
     derivative_sets.add(())
 
     residual = Expression.num(0)
     for derivatives in sorted(derivative_sets, key=lambda d: (len(d), tuple(canonical_string(x) for x in d))):
         target = field_with_derivatives(base, derivatives)
-        if barred:
-            target = s.Bar(target)
         partial = partial_functional_derivative(lagrangian, target)
         if is_zero(partial):
             continue
@@ -655,21 +650,25 @@ def kinetic_operator_lagrangian(
                 if mass is not None:
                     term = term - mass**2 * field_expr**2 / 2
             else:
-                term = s.Bar(kinetic_field) * kinetic_field
+                barred_field = handle(form=s.Barred)
+                barred_kinetic_field = background_cd_expr(mu, barred_field)
+                term = barred_kinetic_field * kinetic_field
                 if mass is not None:
-                    term = term - mass**2 * s.Bar(field_expr) * field_expr
+                    term = term - mass**2 * barred_field * field_expr
             out = out + term
         elif bool(type_expr == s.Fermion):
-            term = Expression.I * ncm_expr(s.Bar(field_expr), s.Gamma(mu), background_cd_expr(mu, field_expr))
+            barred_field = handle(form=s.Barred)
+            term = Expression.I * ncm_expr(barred_field, s.Gamma(mu), background_cd_expr(mu, field_expr))
             if mass is not None:
-                term = term - mass * ncm_expr(s.Bar(field_expr), field_expr)
+                term = term - mass * ncm_expr(barred_field, field_expr)
             out = out + term
         elif is_head(type_expr, s.Vector):
             if field_mass_kind_from_label(definition.label) is FieldMassKind.HEAVY:
                 nu = theory.dummy_index(1)
-                kinetic = -s.Bar(background_cd_expr(mu, definition.expr(nu))) * background_cd_expr(mu, definition.expr(nu))
+                vector_field = definition.expr(nu)
+                kinetic = -background_cd_expr(mu, definition.expr(nu, form=s.Barred)) * background_cd_expr(mu, vector_field)
                 if mass is not None:
-                    kinetic = kinetic + mass**2 * s.Bar(definition.expr(mu)) * definition.expr(mu)
+                    kinetic = kinetic + mass**2 * definition.expr(mu, form=s.Barred) * definition.expr(mu)
                 out = out + kinetic
             else:
                 out = out + theory.free_lag(name)
@@ -705,18 +704,13 @@ def derive_eom(
     if variation_mode is FieldVariation.AUTO:
         variation_mode = FieldVariation.FIELD if definition.is_self_conjugate else FieldVariation.BAR
 
-    if variation_mode is FieldVariation.BAR:
-        derivative_sets = _field_derivative_sets(lagrangian, definition.label, barred=True)
-    else:
-        derivative_sets = _field_derivative_sets(lagrangian, definition.label, barred=False)
+    base = definition.expr(form=s.Barred if variation_mode is FieldVariation.BAR else s.Normal)
+    derivative_sets = _field_derivative_sets(lagrangian, definition.label, form=field_form(base))
     derivative_sets.add(())
 
     residual = Expression.num(0)
-    base = definition.expr()
     for derivatives in sorted(derivative_sets, key=lambda d: (len(d), tuple(canonical_string(x) for x in d))):
         target = field_with_derivatives(base, derivatives)
-        if variation_mode is FieldVariation.BAR:
-            target = s.Bar(target)
         partial = partial_functional_derivative(lagrangian, target)
         if len(derivatives) == 0:
             residual = residual + partial

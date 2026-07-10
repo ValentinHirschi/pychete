@@ -28,7 +28,7 @@
   ],
   "gauge_substitutions": [
     {
-      "expression": "pychete::Coupling(VLF_toy_model::coupling_e,pychete::InternalIndices(),0)^2",
+      "expression": "pychete::Coupling(VLF_toy_model::coupling_e,pychete::Normal,pychete::InternalIndices(),0)^2",
       "field": "A"
     }
   ],
@@ -38,11 +38,11 @@
   "mass_substitutions": [
     {
       "dof": "Psi",
-      "expression": "pychete::Coupling(VLF_toy_model::coupling_M,pychete::InternalIndices(),0)"
+      "expression": "pychete::Coupling(VLF_toy_model::coupling_M,pychete::Normal,pychete::InternalIndices(),0)"
     },
     {
       "dof": "Conj[Psi]",
-      "expression": "pychete::Coupling(VLF_toy_model::coupling_M,pychete::InternalIndices(),0)"
+      "expression": "pychete::Coupling(VLF_toy_model::coupling_M,pychete::Normal,pychete::InternalIndices(),0)"
     }
   ],
   "power_traces": [
@@ -60,7 +60,6 @@
     "hFermion-lFermion-lVector-lFermion",
     "hFermion-lFermion-hFermion-lFermion-hFermion-lFermion"
   ],
-  "source": "Matchete SetSubstitutions[Mode -> Matching] reference shape, committed for runtime-free pytest comparison",
   "x_order_min_nondefault": [
     {
       "left": "lScalar",
@@ -233,11 +232,11 @@
   "x_term_samples": {
     "Conj[Psi]->psi": [],
     "Psi->A": [
-      "-pychete::NCM(pychete::DiracProduct(pychete::Gamma(pychete::Index(pychete::dummy_index(1),pychete::Lorentz))),pychete::Field(VLF_toy_model::field_Psi,pychete::Fermion,pychete::InternalIndices(),pychete::DerivativeIndices()))"
+      "-pychete::NCM(pychete::DiracProduct(pychete::Gamma(pychete::Index(pychete::dummy_index(1),pychete::Lorentz))),pychete::Field(VLF_toy_model::field_Psi,pychete::Fermion,pychete::Normal,pychete::InternalIndices(),pychete::DerivativeIndices()))"
     ],
     "Psi->Conj[psi]": [],
     "phi->phi": [
-      "pychete::Coupling(VLF_toy_model::coupling_m,pychete::InternalIndices(),1)^2"
+      "pychete::Coupling(VLF_toy_model::coupling_m,pychete::Normal,pychete::InternalIndices(),1)^2"
     ]
   }
 }
